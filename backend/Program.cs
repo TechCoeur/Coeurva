@@ -1,8 +1,11 @@
 using System.Text;
+using Coeurva.Api.Authorization;
 using Coeurva.Api.Data;
+using Coeurva.Api.Entities;
 using Coeurva.Api.Middleware;
 using Coeurva.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -47,7 +50,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(Policies.OwnerOnly,       p => p.AddRequirements(new RoleRequirement(Role.Owner)));
+    options.AddPolicy(Policies.AccountantOrAbove, p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
+    options.AddPolicy(Policies.StaffOrAbove,    p => p.AddRequirements(new RoleRequirement(Role.Staff)));
+    options.AddPolicy(Policies.ViewerOrAbove,   p => p.AddRequirements(new RoleRequirement(Role.Viewer)));
+});
+
+builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
 
 // CORS — allow frontend origins configured via env var
 var corsOrigins = builder.Configuration["CORS_ORIGINS"]?.Split(',') ?? [];
@@ -82,6 +93,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseMiddleware<TenantMiddleware>();
+app.UseMiddleware<RoleMiddleware>();
 
 app.MapControllers();
 
