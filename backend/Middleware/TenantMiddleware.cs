@@ -10,8 +10,9 @@ public class TenantMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContext tenantContext)
     {
-        // Skip tenant resolution for the health endpoint
-        if (context.Request.Path.StartsWithSegments("/health"))
+        // Skip tenant resolution for public endpoints
+        if (context.Request.Path.StartsWithSegments("/health") ||
+            context.Request.Path.StartsWithSegments("/auth"))
         {
             await next(context);
             return;
