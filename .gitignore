@@ -17,12 +17,11 @@ dist/
 .vite/
 frontend/.vercel/
 
-# --- .NET / Backend ---
-backend/bin/
-backend/obj/
-backend/*.user
-backend/.vs/
-backend/**/*.user
+# --- .NET / Backend & Tests ---
+**/bin/
+**/obj/
+**/*.user
+.vs/
 *.DotSettings.user
 
 # --- Vercel ---
