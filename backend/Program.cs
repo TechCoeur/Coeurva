@@ -1,10 +1,15 @@
 using Coeurva.Api.Data;
+using Coeurva.Api.Middleware;
+using Coeurva.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+
+// Tenant context — scoped so it lives for exactly one request
+builder.Services.AddScoped<ITenantContext, TenantContext>();
 
 // Database
 var connectionString = builder.Configuration["DATABASE_URL"]
@@ -32,10 +37,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
-app.UseAuthorization();
-app.MapControllers();
 
-// Health check — used by Railway and connectivity validation
+// Health check — exempt from tenant middleware
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
@@ -43,5 +46,9 @@ app.MapGet("/health", () => Results.Ok(new
     environment = app.Environment.EnvironmentName,
     timestamp = DateTime.UtcNow
 }));
+
+app.UseMiddleware<TenantMiddleware>();
+app.UseAuthorization();
+app.MapControllers();
 
 app.Run();

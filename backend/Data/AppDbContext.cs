@@ -1,9 +1,11 @@
 using Coeurva.Api.Entities;
+using Coeurva.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace Coeurva.Api.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext tenantContext)
+    : DbContext(options)
 {
     public DbSet<Tenant> Tenants => Set<Tenant>();
 
@@ -23,6 +25,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         });
+
+        // Apply global query filter to every TenantedEntity so all queries are
+        // automatically scoped to the current tenant without any call-site changes.
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            if (!typeof(TenantedEntity).IsAssignableFrom(entityType.ClrType)) continue;
+
+            var method = typeof(AppDbContext)
+                .GetMethod(nameof(ApplyTenantFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .MakeGenericMethod(entityType.ClrType);
+
+            method.Invoke(null, [modelBuilder, tenantContext]);
+        }
+    }
+
+    private static void ApplyTenantFilter<T>(ModelBuilder modelBuilder, ITenantContext tenantContext)
+        where T : TenantedEntity
+    {
+        modelBuilder.Entity<T>().HasQueryFilter(e => e.TenantId == tenantContext.TenantId);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
@@ -32,6 +53,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             if (entry.State == EntityState.Modified)
                 entry.Entity.UpdatedAt = DateTime.UtcNow;
         }
+
+        // Automatically stamp TenantId on new tenanted entities
+        foreach (var entry in ChangeTracker.Entries<TenantedEntity>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.TenantId == Guid.Empty)
+            {
+                if (tenantContext.TenantId is { } id)
+                    entry.Entity.TenantId = id;
+            }
+        }
+
         return base.SaveChangesAsync(cancellationToken);
     }
 }
