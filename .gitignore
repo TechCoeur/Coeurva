@@ -1,0 +1,49 @@
+# =============================================================================
+# Coeurva - .gitignore
+# =============================================================================
+
+# --- Secrets / Environment ---
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Node / Frontend ---
+node_modules/
+dist/
+.vite/
+frontend/.vercel/
+
+# --- .NET / Backend ---
+backend/bin/
+backend/obj/
+backend/*.user
+backend/.vs/
+backend/**/*.user
+*.DotSettings.user
+
+# --- Vercel ---
+.vercel/
+
+# --- Railway ---
+.railway/
+
+# --- macOS ---
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# --- IDE ---
+.idea/
+.vscode/settings.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln.docstates
+
+# --- Logs ---
+*.log
+logs/

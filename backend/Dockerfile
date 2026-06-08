@@ -1,0 +1,15 @@
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+WORKDIR /app
+EXPOSE 8080
+
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+COPY ["Coeurva.Api.csproj", "."]
+RUN dotnet restore "Coeurva.Api.csproj"
+COPY . .
+RUN dotnet publish "Coeurva.Api.csproj" -c Release -o /app/publish --no-restore
+
+FROM base AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENTRYPOINT ["dotnet", "Coeurva.Api.dll"]
