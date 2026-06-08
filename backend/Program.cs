@@ -2,8 +2,12 @@ using System.Text;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Data;
 using Coeurva.Api.Entities;
+using Coeurva.Api.Infrastructure;
+using Coeurva.Api.Jobs;
 using Coeurva.Api.Middleware;
 using Coeurva.Api.Services;
+using Hangfire;
+using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -68,6 +72,22 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
 
+// Hangfire — background jobs backed by the existing Supabase PostgreSQL
+builder.Services.AddHangfire(config => config
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UsePostgreSqlStorage(options => options.UseNpgsqlConnection(connectionString)));
+
+builder.Services.AddHangfireServer(options =>
+{
+    options.WorkerCount = 2; // keep footprint small on Render free tier
+    options.Queues = ["default"];
+});
+
+// Job classes resolved via DI
+builder.Services.AddScoped<DatabaseCleanupJob>();
+
 // CORS — allow frontend origins configured via env var
 var corsOrigins = builder.Configuration["CORS_ORIGINS"]?.Split(',') ?? [];
 builder.Services.AddCors(options =>
@@ -102,6 +122,19 @@ app.UseAuthorization();
 
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<RoleMiddleware>();
+
+// Hangfire dashboard — basic-auth protected, no tenant/role middleware applies
+app.UseHangfireDashboard("/hangfire", new DashboardOptions
+{
+    Authorization = [new HangfireDashboardAuthFilter(app.Configuration)],
+    AppPath = null
+});
+
+// Register recurring jobs
+RecurringJob.AddOrUpdate<DatabaseCleanupJob>(
+    "database-cleanup",
+    job => job.ExecuteAsync(),
+    Cron.Daily(hour: 2)); // runs at 02:00 UTC daily
 
 app.MapControllers();
 
