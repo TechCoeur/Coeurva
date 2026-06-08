@@ -14,11 +14,19 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
+{
+    o.MultipartBodyLengthLimit = 10 * 1024 * 1024; // 10 MB
+});
+
 // Tenant context — scoped so it lives for exactly one request
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
+
+// Storage service — uses HttpClient to call Supabase Storage
+builder.Services.AddHttpClient<IStorageService, StorageService>();
 
 // Database
 var connectionString = builder.Configuration["DATABASE_URL"]
