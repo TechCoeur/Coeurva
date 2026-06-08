@@ -8,12 +8,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     : DbContext(options)
 {
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<User> Users => Set<User>();
+    public DbSet<TenantUser> TenantUsers => Set<TenantUser>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
+    public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<Currency> Currencies => Set<Currency>();
+    public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        // Load all IEntityTypeConfiguration<T> classes from this assembly
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+
+        // Inline config for legacy entities not yet migrated to configuration classes
         modelBuilder.Entity<Tenant>(entity =>
         {
             entity.ToTable("tenants");
@@ -41,8 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId);
         });
 
-        // Apply global query filter to every TenantedEntity so all queries are
-        // automatically scoped to the current tenant without any call-site changes.
+        // Global query filters — automatically scope TenantedEntity queries to current tenant
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             if (!typeof(TenantedEntity).IsAssignableFrom(entityType.ClrType)) continue;
@@ -69,7 +78,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
                 entry.Entity.UpdatedAt = DateTime.UtcNow;
         }
 
-        // Automatically stamp TenantId on new tenanted entities
         foreach (var entry in ChangeTracker.Entries<TenantedEntity>())
         {
             if (entry.State == EntityState.Added && entry.Entity.TenantId == Guid.Empty)
