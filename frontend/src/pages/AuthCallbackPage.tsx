@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
+const apiUrl = import.meta.env.VITE_API_URL as string
+
 export function AuthCallbackPage() {
   const navigate = useNavigate()
   const handled = useRef(false)
@@ -10,15 +12,29 @@ export function AuthCallbackPage() {
     if (handled.current) return
     handled.current = true
 
-    supabase.auth.getSession().then(({ data, error }) => {
+    supabase.auth.getSession().then(async ({ data, error }) => {
       if (error || !data.session) {
         navigate('/login?error=auth_failed', { replace: true })
         return
       }
 
-      // Session is set — Supabase auto-creates the user on first OAuth login
-      // and links to an existing account if the email matches
-      navigate('/dashboard', { replace: true })
+      try {
+        const res = await fetch(`${apiUrl}/api/auth/ensure-tenant`, {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${data.session.access_token}`,
+            'Content-Type': 'application/json',
+          },
+        })
+
+        if (!res.ok) throw new Error(`ensure-tenant failed: ${res.status}`)
+
+        const { isNew } = await res.json() as { isNew: boolean; tenantId: string }
+        navigate(isNew ? '/onboarding' : '/dashboard', { replace: true })
+      } catch {
+        // Fall back to dashboard on API error — user is authenticated, tenant check failed
+        navigate('/dashboard', { replace: true })
+      }
     })
   }, [navigate])
 

@@ -319,6 +319,11 @@ namespace Coeurva.Api.Data.Migrations
                         .HasDefaultValue(true)
                         .HasColumnName("is_active");
 
+                    b.Property<string>("BusinessType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("business_type");
+
                     b.Property<string>("DefaultCurrency")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -343,6 +348,14 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("slug");
 
+                    b.Property<string>("Timezone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasDefaultValue("Asia/Manila")
+                        .HasColumnName("timezone");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -353,6 +366,58 @@ namespace Coeurva.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("tenants", (string)null);
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.TenantInvite", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uuid")
+                        .HasColumnName("token");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("tenant_invites", (string)null);
                 });
 
             modelBuilder.Entity("Coeurva.Api.Entities.TenantUser", b =>
@@ -513,6 +578,17 @@ namespace Coeurva.Api.Data.Migrations
                     b.Navigation("ToCurrency");
                 });
 
+            modelBuilder.Entity("Coeurva.Api.Entities.TenantInvite", b =>
+                {
+                    b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
+                        .WithMany("Invites")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Coeurva.Api.Entities.TenantUser", b =>
                 {
                     b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
@@ -548,6 +624,11 @@ namespace Coeurva.Api.Data.Migrations
                     b.Navigation("ExchangeRatesFrom");
 
                     b.Navigation("ExchangeRatesTo");
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.Tenant", b =>
+                {
+                    b.Navigation("Invites");
                 });
 
             modelBuilder.Entity("Coeurva.Api.Entities.User", b =>

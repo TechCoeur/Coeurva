@@ -1,5 +1,7 @@
 using Coeurva.Api.DTOs.Auth;
+using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
+using Dapper;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +12,9 @@ namespace Coeurva.Api.Controllers;
 [Route("api/auth")]
 public class AuthController(
     IAuthService authService,
-    IValidator<RegisterRequest> registerValidator) : ControllerBase
+    IValidator<RegisterRequest> registerValidator,
+    DapperContext dapperContext,
+    ILogger<AuthController> logger) : ControllerBase
 {
     // POST /api/auth/register
     [HttpPost("register")]
@@ -75,5 +79,70 @@ public class AuthController(
         var userId = User.FindFirst("sub")?.Value;
         var email  = User.FindFirst("email")?.Value;
         return Ok(new { userId, email });
+    }
+
+    // POST /api/auth/ensure-tenant
+    // Called by the frontend after OAuth callback to guarantee a tenant row exists.
+    // Returns { isNew, tenantId } so the frontend can route new users to onboarding.
+    [HttpPost("ensure-tenant")]
+    [Authorize]
+    public async Task<IActionResult> EnsureTenant()
+    {
+        var userIdStr = User.FindFirst("sub")?.Value;
+        var email     = User.FindFirst("email")?.Value;
+        var name      = User.FindFirst("name")?.Value
+                     ?? User.FindFirst("full_name")?.Value
+                     ?? email ?? "My Business";
+
+        if (!Guid.TryParse(userIdStr, out var userId))
+            return Unauthorized();
+
+        using var conn = dapperContext.CreateConnection();
+
+        var existingTenantId = await conn.ExecuteScalarAsync<Guid?>(
+            "SELECT id FROM tenants WHERE owner_id = @OwnerId LIMIT 1",
+            new { OwnerId = userId });
+
+        if (existingTenantId.HasValue)
+            return Ok(new EnsureTenantResponse(IsNew: false, TenantId: existingTenantId.Value));
+
+        var tenantId = Guid.NewGuid();
+        var slug     = GenerateSlug(name, tenantId);
+        var now      = DateTime.UtcNow;
+
+        await conn.ExecuteAsync("""
+            INSERT INTO tenants (id, name, slug, owner_id, default_currency, is_active, created_at, updated_at)
+            VALUES (@Id, @Name, @Slug, @OwnerId, @DefaultCurrency, TRUE, @CreatedAt, @UpdatedAt)
+            """,
+            new
+            {
+                Id              = tenantId,
+                Name            = name,
+                Slug            = slug,
+                OwnerId         = userId,
+                DefaultCurrency = "PHP",
+                CreatedAt       = now,
+                UpdatedAt       = now,
+            });
+
+        logger.LogInformation(
+            "Tenant {TenantId} created via OAuth for owner {OwnerId} ({Email})",
+            tenantId, userId, email);
+
+        return Ok(new EnsureTenantResponse(IsNew: true, TenantId: tenantId));
+    }
+
+    private static string GenerateSlug(string name, Guid tenantId)
+    {
+        var base64 = Convert.ToBase64String(tenantId.ToByteArray())
+            .Replace("/", "").Replace("+", "").Replace("=", "");
+
+        var slug = name.ToLowerInvariant();
+        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\s-]", "");
+        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"\s+", "-");
+        slug = slug.Trim('-');
+        if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
+
+        return $"{slug}-{base64[..6]}";
     }
 }

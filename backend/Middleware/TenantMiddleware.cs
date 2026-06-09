@@ -12,7 +12,9 @@ public class TenantMiddleware(RequestDelegate next)
     {
         // Skip tenant resolution for public endpoints
         if (context.Request.Path.StartsWithSegments("/health") ||
-            context.Request.Path.StartsWithSegments("/auth"))
+            context.Request.Path.StartsWithSegments("/auth") ||
+            context.Request.Path.StartsWithSegments("/api/auth") ||
+            context.Request.Path.StartsWithSegments("/api/onboarding"))
         {
             await next(context);
             return;

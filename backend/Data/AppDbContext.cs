@@ -8,6 +8,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     : DbContext(options)
 {
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantInvite> TenantInvites => Set<TenantInvite>();
     public DbSet<User> Users => Set<User>();
     public DbSet<TenantUser> TenantUsers => Set<TenantUser>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
@@ -35,6 +36,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.IsActive).HasColumnName("is_active").HasDefaultValue(true);
             entity.Property(e => e.OwnerId).HasColumnName("owner_id");
             entity.Property(e => e.DefaultCurrency).HasColumnName("default_currency").HasMaxLength(10).HasDefaultValue("PHP");
+            entity.Property(e => e.BusinessType).HasColumnName("business_type").HasMaxLength(100);
+            entity.Property(e => e.Timezone).HasColumnName("timezone").HasMaxLength(100).HasDefaultValue("Asia/Manila");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);
+        });
+
+        modelBuilder.Entity<TenantInvite>(entity =>
+        {
+            entity.ToTable("tenant_invites");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.Email).HasColumnName("email").IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Role).HasColumnName("role").HasConversion<string>();
+            entity.Property(e => e.Token).HasColumnName("token");
+            entity.HasIndex(e => e.Token).IsUnique();
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(20).HasDefaultValue("pending");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         });

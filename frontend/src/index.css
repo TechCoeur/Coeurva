@@ -594,6 +594,9 @@ body {
 }
 
 .google-btn:hover { border-color: #C8C2BE; background: #FAFAFA; }
+.google-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+.google-btn-spinner { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .auth-footer-link { text-align: center; margin-top: 20px; font-size: 12px; color: var(--muted); }
 .auth-footer-link a { color: var(--navy); text-decoration: none; font-weight: 600; }
