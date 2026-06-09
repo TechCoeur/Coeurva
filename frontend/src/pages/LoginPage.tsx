@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AuthBrand } from '../components/auth/AuthBrand'
+import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 import { supabase } from '../lib/supabase'
 
 export function LoginPage() {
@@ -28,6 +28,7 @@ export function LoginPage() {
     <div className="auth-split">
       <AuthBrand />
       <div className="auth-form-panel">
+        <AuthMobileHeader />
         <div className="auth-card">
           <div className="auth-card-title">Welcome back</div>
           <div className="auth-card-sub">Sign in to your Coeurva account</div>

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { AuthBrand } from '../components/auth/AuthBrand'
+import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 
 // ── Zod schema ──────────────────────────────────────────────────────────────
 
@@ -128,6 +128,7 @@ export function RegisterPage() {
     <div className="auth-split">
       <AuthBrand />
       <div className="auth-form-panel">
+        <AuthMobileHeader />
         <div className="auth-card">
           <div className="auth-card-title">Create your account</div>
           <div className="auth-card-sub">Start your free Coeurva account — no credit card required</div>

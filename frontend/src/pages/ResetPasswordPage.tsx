@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AuthBrand } from '../components/auth/AuthBrand'
+import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 
 export function ResetPasswordPage() {
   const [showPwd, setShowPwd] = useState(false)
@@ -11,6 +11,7 @@ export function ResetPasswordPage() {
     <div className="auth-split">
       <AuthBrand />
       <div className="auth-form-panel">
+        <AuthMobileHeader />
         <div className="auth-card">
           {done ? (
             <div className="success-state">

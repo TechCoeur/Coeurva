@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AuthBrand } from '../components/auth/AuthBrand'
+import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 
 export function ForgotPasswordPage() {
   const [sent, setSent] = useState(false)
@@ -9,6 +9,7 @@ export function ForgotPasswordPage() {
     <div className="auth-split">
       <AuthBrand />
       <div className="auth-form-panel">
+        <AuthMobileHeader />
         <div className="auth-card">
           {sent ? (
             <div className="success-state">

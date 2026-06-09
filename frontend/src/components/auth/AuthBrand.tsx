@@ -1,3 +1,13 @@
+export function AuthMobileHeader() {
+  return (
+    <div className="auth-mobile-header">
+      <img src="/logo-mark.svg" alt="Coeurva" className="auth-mobile-logo" />
+      <span className="auth-mobile-wordmark">Coeurva</span>
+      <p className="auth-mobile-tagline">Finance that flows. Business that grows.</p>
+    </div>
+  )
+}
+
 export function AuthBrand() {
   return (
     <div className="auth-brand">

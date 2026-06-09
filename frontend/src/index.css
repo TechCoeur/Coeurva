@@ -486,7 +486,35 @@ body {
 .auth-feature-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.85); }
 .auth-feature-sub   { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 2px; }
 
-.auth-form-panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px 24px; background: var(--red-mist); }
+.auth-form-panel { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; background: var(--red-mist); }
+
+/* Mobile branding header — hidden on desktop where the sidebar handles it */
+.auth-mobile-header {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 28px;
+  text-align: center;
+}
+
+.auth-mobile-logo {
+  width: 48px;
+  height: 44px;
+  margin-bottom: 10px;
+}
+
+.auth-mobile-wordmark {
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--navy);
+  letter-spacing: -1.5px;
+}
+
+.auth-mobile-tagline {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 4px;
+}
 
 .auth-card { background: white; border: 0.5px solid var(--border); border-radius: 14px; padding: 36px 40px; width: 100%; max-width: 420px; }
 .auth-card-title { font-size: 22px; font-weight: 600; color: var(--dark); letter-spacing: -0.5px; margin-bottom: 6px; }
@@ -621,6 +649,8 @@ body {
   .grid-3 { grid-template-columns: repeat(2, 1fr); }
   .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .auth-brand { display: none; }
+  .auth-mobile-header { display: flex; }
+  .auth-form-panel { justify-content: flex-start; padding-top: 48px; }
   .auth-card { padding: 28px 24px; }
 }
 

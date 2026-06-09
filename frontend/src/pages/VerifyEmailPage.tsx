@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
-import { AuthBrand } from '../components/auth/AuthBrand'
+import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 
 export function VerifyEmailPage() {
   return (
     <div className="auth-split">
       <AuthBrand />
       <div className="auth-form-panel">
+        <AuthMobileHeader />
         <div className="auth-card">
           {/* Envelope icon */}
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
