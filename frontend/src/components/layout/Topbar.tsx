@@ -2,14 +2,24 @@ interface TopbarProps {
   title: string
   subtitle?: string
   initials?: string
+  onMenuClick?: () => void
 }
 
-export function Topbar({ title, subtitle, initials = 'JT' }: TopbarProps) {
+export function Topbar({ title, subtitle, initials = 'JT', onMenuClick }: TopbarProps) {
   return (
     <header className="topbar">
-      <div className="topbar-left">
-        <h1>{title}</h1>
-        {subtitle && <p>{subtitle}</p>}
+      <div className="topbar-left" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button className="hamburger" onClick={onMenuClick} aria-label="Open menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/>
+            <line x1="3" y1="12" x2="21" y2="12"/>
+            <line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+        </button>
+        <div>
+          <h1>{title}</h1>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
       </div>
       <div className="topbar-right">
         <span className="topbar-badge">PHP ₱</span>

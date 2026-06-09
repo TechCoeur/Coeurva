@@ -65,6 +65,7 @@ export function ReportsPage() {
             <span className="card-title">Profit & Loss — June 2026</span>
             <button className="card-action">Export →</button>
           </div>
+          <div className="table-scroll">
           <table className="data-table">
             <thead><tr><th>Category</th><th className="col-right">Amount</th><th className="col-right">vs Last Month</th></tr></thead>
             <tbody>
@@ -78,6 +79,7 @@ export function ReportsPage() {
               <tr style={{ background: 'var(--info-bg)' }}><td style={{ fontWeight: 600, color: 'var(--navy)' }}>Net Income</td><td className="col-right amount-primary" style={{ color: 'var(--navy)' }}>₱186,410</td><td className="col-right" style={{ color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>↑ 11.4%</td></tr>
             </tbody>
           </table>
+          </div>
         </div>
 
         <div className="card">

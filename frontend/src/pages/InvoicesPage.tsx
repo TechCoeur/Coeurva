@@ -30,7 +30,7 @@ export function InvoicesPage() {
         </button>
       </div>
 
-      <div className="metrics-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+      <div className="metrics-grid cols-3">
         <div className="metric-card">
           <div className="metric-label">Total invoiced (YTD)</div>
           <div className="metric-value">₱1,240,500</div>
@@ -60,6 +60,7 @@ export function InvoicesPage() {
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -93,6 +94,7 @@ export function InvoicesPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
     </AppShell>

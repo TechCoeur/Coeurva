@@ -250,6 +250,8 @@ body {
   margin-bottom: 16px;
 }
 
+.metrics-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
 .metric-card {
   background: var(--card-bg);
   border: 0.5px solid var(--border);
@@ -574,15 +576,96 @@ body {
 .success-title { font-size: 18px; font-weight: 600; color: var(--dark); margin-bottom: 8px; }
 .success-sub   { font-size: 13px; color: var(--muted); line-height: 1.6; }
 
-/* ── Responsive ──────────────────────────────────────────── */
+/* ── Hamburger ───────────────────────────────────────────── */
+.hamburger {
+  display: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ── Sidebar overlay ─────────────────────────────────────── */
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 99;
+}
+
+/* ── Table scroll wrapper ────────────────────────────────── */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+.data-table th:first-child,
+.data-table td:first-child {
+  position: sticky;
+  left: 0;
+  background: inherit;
+  z-index: 1;
+}
+
+.data-table th:first-child { background: #F8F8F8; }
+
+/* ── Responsive: tablet ──────────────────────────────────── */
 @media (max-width: 900px) {
   .sidebar { width: 60px; }
   .sidebar-wordmark, .nav-section-label, .nav-item span, .sidebar-footer-text { display: none; }
   .main { margin-left: 60px; }
-  .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+  .metrics-grid, .metrics-grid.cols-3 { grid-template-columns: repeat(2, 1fr); }
   .grid-2 { grid-template-columns: 1fr; }
+  .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .auth-brand { display: none; }
   .auth-card { padding: 28px 24px; }
+}
+
+/* ── Responsive: mobile ──────────────────────────────────── */
+@media (max-width: 640px) {
+  /* Sidebar becomes off-canvas overlay */
+  .sidebar {
+    width: 220px;
+    transform: translateX(-220px);
+    transition: transform 0.25s ease;
+    z-index: 200;
+    box-shadow: none;
+  }
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.12);
+  }
+  .sidebar-wordmark, .nav-section-label, .nav-item span, .sidebar-footer-text { display: unset; }
+  .nav-item span { display: inline; }
+  .sidebar-overlay.open { display: block; }
+  .hamburger { display: flex; }
+
+  /* Main fills full width */
+  .main { margin-left: 0; }
+
+  /* Topbar */
+  .topbar { padding: 10px 16px; }
+  .topbar-left h1 { font-size: 14px; }
+
+  /* Content */
+  .content { padding: 14px 16px; }
+
+  /* Page header wraps on small screens */
+  .page-header { flex-wrap: wrap; gap: 10px; }
+
+  /* All grids become single column */
+  .metrics-grid, .metrics-grid.cols-3 { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+
+  /* Search input fills available space */
+  .search-input { width: 100%; flex: 1; min-width: 120px; }
+
+  /* Auth */
+  .auth-card { padding: 24px 20px; }
+  .auth-card-title { font-size: 18px; }
 }
 
 /* ── Scrollbar ───────────────────────────────────────────── */

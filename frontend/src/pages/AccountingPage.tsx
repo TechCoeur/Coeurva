@@ -27,7 +27,7 @@ export function AccountingPage() {
         </div>
       </div>
 
-      <div className="metrics-grid" style={{ gridTemplateColumns: 'repeat(4,1fr)' }}>
+      <div className="metrics-grid">
         <div className="metric-card">
           <div className="metric-label">Total Revenue (MTD)</div>
           <div className="metric-value">₱298,750</div>
@@ -61,6 +61,7 @@ export function AccountingPage() {
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr>
@@ -85,6 +86,7 @@ export function AccountingPage() {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
     </AppShell>

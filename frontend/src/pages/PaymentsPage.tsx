@@ -16,7 +16,7 @@ export function PaymentsPage() {
         </button>
       </div>
 
-      <div className="metrics-grid" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
+      <div className="metrics-grid cols-3">
         <div className="metric-card">
           <div className="metric-label">Received this month</div>
           <div className="metric-value">₱298,750</div>
@@ -95,6 +95,7 @@ export function PaymentsPage() {
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div style={{ padding: '14px 16px 10px' }}><span className="card-title">Transaction history</span></div>
+        <div className="table-scroll">
         <table className="data-table">
           <thead>
             <tr><th>Date</th><th>Invoice</th><th>Client</th><th>Method</th><th className="col-right">Amount</th><th className="col-center">Status</th></tr>
@@ -132,6 +133,7 @@ export function PaymentsPage() {
             </tr>
           </tbody>
         </table>
+        </div>
       </div>
 
     </AppShell>

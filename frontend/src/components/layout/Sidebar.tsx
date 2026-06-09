@@ -60,7 +60,7 @@ const navItems = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ isOpen }: { isOpen?: boolean }) {
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -69,7 +69,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${isOpen ? ' open' : ''}`}>
       <NavLink to="/dashboard" className="sidebar-logo">
         <img src="/logo-mark.svg" alt="Coeurva" />
         <span className="sidebar-wordmark">Coeurva</span>

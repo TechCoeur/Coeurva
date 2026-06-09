@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
@@ -9,11 +9,14 @@ interface AppShellProps {
 }
 
 export function AppShell({ title, subtitle, children }: AppShellProps) {
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
   return (
     <div className="app-shell">
-      <Sidebar />
+      <div className={`sidebar-overlay${sidebarOpen ? ' open' : ''}`} onClick={() => setSidebarOpen(false)} />
+      <Sidebar isOpen={sidebarOpen} />
       <div className="main">
-        <Topbar title={title} subtitle={subtitle} />
+        <Topbar title={title} subtitle={subtitle} onMenuClick={() => setSidebarOpen(o => !o)} />
         <div className="content">{children}</div>
       </div>
     </div>
