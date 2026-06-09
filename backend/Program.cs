@@ -65,6 +65,10 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 // Tenant context — scoped so it lives for exactly one request
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 
+// Audit service — scoped; needs IHttpContextAccessor for user/IP resolution
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAuditService, AuditService>();
+
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
 
