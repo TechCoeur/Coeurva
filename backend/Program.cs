@@ -1,11 +1,13 @@
 using System.Text;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Data;
+using Coeurva.Api.DTOs.Auth;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Jobs;
 using Coeurva.Api.Middleware;
 using Coeurva.Api.Services;
+using FluentValidation;
 using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -61,6 +63,12 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 {
     o.MultipartBodyLengthLimit = 10 * 1024 * 1024; // 10 MB
 });
+
+// FluentValidation — scan this assembly for all AbstractValidator<T> classes
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();
+
+// Dapper — singleton connection factory (reads CONNECTION_STRING / DATABASE_URL)
+builder.Services.AddSingleton<DapperContext>();
 
 // Tenant context — scoped so it lives for exactly one request
 builder.Services.AddScoped<ITenantContext, TenantContext>();
@@ -227,5 +235,13 @@ RecurringJob.AddOrUpdate<DatabaseCleanupJob>(
     Cron.Daily(hour: 2)); // runs at 02:00 UTC daily
 
 app.MapControllers();
+
+// Auto-apply pending EF Core migrations at startup.
+// Runs before Render marks the service healthy, so traffic never hits a stale schema.
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+}
 
 app.Run();

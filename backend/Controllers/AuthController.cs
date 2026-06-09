@@ -1,22 +1,49 @@
 using Coeurva.Api.DTOs.Auth;
 using Coeurva.Api.Services;
+using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Coeurva.Api.Controllers;
 
 [ApiController]
-[Route("auth")]
-public class AuthController(IAuthService authService) : ControllerBase
+[Route("api/auth")]
+public class AuthController(
+    IAuthService authService,
+    IValidator<RegisterRequest> registerValidator) : ControllerBase
 {
+    // POST /api/auth/register
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
+        // FluentValidation — return 422 with field-level errors on failure
+        var validation = await registerValidator.ValidateAsync(request);
+        if (!validation.IsValid)
+        {
+            var fieldErrors = validation.Errors
+                .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(e => e.ErrorMessage).ToArray());
+
+            return UnprocessableEntity(new { errors = fieldErrors });
+        }
+
         try
         {
             var result = await authService.RegisterAsync(request);
-            return Ok(result);
+            return StatusCode(StatusCodes.Status201Created, result);
+        }
+        catch (AuthException ex) when (ex.StatusCode == 409)
+        {
+            return Conflict(new
+            {
+                errors = new Dictionary<string, string[]>
+                {
+                    ["email"] = ["An account with this email already exists."]
+                }
+            });
         }
         catch (AuthException ex)
         {
@@ -24,6 +51,7 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    // POST /api/auth/login
     [HttpPost("login")]
     [AllowAnonymous]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
@@ -39,12 +67,13 @@ public class AuthController(IAuthService authService) : ControllerBase
         }
     }
 
+    // GET /api/auth/me
     [HttpGet("me")]
     [Authorize]
     public IActionResult Me()
     {
         var userId = User.FindFirst("sub")?.Value;
-        var email = User.FindFirst("email")?.Value;
+        var email  = User.FindFirst("email")?.Value;
         return Ok(new { userId, email });
     }
 }

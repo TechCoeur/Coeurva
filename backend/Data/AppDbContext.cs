@@ -33,6 +33,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.Slug).HasColumnName("slug").IsRequired().HasMaxLength(100);
             entity.HasIndex(e => e.Slug).IsUnique();
             entity.Property(e => e.IsActive).HasColumnName("is_active").HasDefaultValue(true);
+            entity.Property(e => e.OwnerId).HasColumnName("owner_id");
+            entity.Property(e => e.DefaultCurrency).HasColumnName("default_currency").HasMaxLength(10).HasDefaultValue("PHP");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         });
