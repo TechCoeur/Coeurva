@@ -10,10 +10,49 @@ using Hangfire;
 using Hangfire.PostgreSql;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+using Serilog;
+using Serilog.Formatting.Compact;
+
+// Bootstrap logger captures startup errors before DI is ready
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .CreateBootstrapLogger();
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Serilog: structured JSON in production, human-readable in development
+builder.Host.UseSerilog((ctx, services, config) =>
+{
+    config.ReadFrom.Configuration(ctx.Configuration)
+          .ReadFrom.Services(services)
+          .Enrich.FromLogContext()
+          .Enrich.WithProperty("Application", "Coeurva.Api")
+          .Enrich.WithProperty("Environment", ctx.HostingEnvironment.EnvironmentName);
+
+    if (ctx.HostingEnvironment.IsDevelopment())
+        config.WriteTo.Console(outputTemplate:
+            "[{Timestamp:HH:mm:ss} {Level:u3}] {SourceContext}: {Message:lj}{NewLine}{Exception}");
+    else
+        config.WriteTo.Console(new CompactJsonFormatter());
+});
+
+// Sentry: exception tracking (only active when DSN is configured)
+var sentryDsn = builder.Configuration["SENTRY_DSN"];
+if (!string.IsNullOrWhiteSpace(sentryDsn))
+{
+    builder.WebHost.UseSentry(options =>
+    {
+        options.Dsn = sentryDsn;
+        options.TracesSampleRate = builder.Configuration.GetValue<double>("Sentry:TracesSampleRate", 0.2);
+        options.SendDefaultPii = false;
+        options.AttachStacktrace = true;
+        options.Environment = builder.Environment.EnvironmentName;
+    });
+}
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
@@ -39,6 +78,11 @@ var connectionString = builder.Configuration["DATABASE_URL"]
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString, npgsql =>
         npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+
+// Health checks — database connectivity + self
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>("database", tags: ["ready"])
+    .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
 
 // JWT Bearer — validates Supabase-issued tokens
 var supabaseUrl = builder.Configuration["SUPABASE_URL"]
@@ -106,15 +150,57 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
-
-// Health check — public, no auth or tenant required
-app.MapGet("/health", () => Results.Ok(new
+app.UseSerilogRequestLogging(opts =>
 {
-    status = "healthy",
-    service = "Coeurva.Api",
-    environment = app.Environment.EnvironmentName,
-    timestamp = DateTime.UtcNow
-}));
+    opts.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+    // Skip noisy health-check logs
+    opts.GetLevel = (ctx, _, _) =>
+        ctx.Request.Path.StartsWithSegments("/health")
+            ? Serilog.Events.LogEventLevel.Debug
+            : Serilog.Events.LogEventLevel.Information;
+});
+
+// Liveness — is the process up? (no DB call, Render uses this for health check path)
+app.MapHealthChecks("/health", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("live"),
+    ResponseWriter = async (ctx, report) =>
+    {
+        ctx.Response.ContentType = "application/json";
+        var result = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            status  = report.Status.ToString().ToLowerInvariant(),
+            service = "Coeurva.Api",
+            environment = app.Environment.EnvironmentName,
+            timestamp   = DateTime.UtcNow
+        });
+        await ctx.Response.WriteAsync(result);
+    }
+});
+
+// Readiness — is the process ready to serve traffic? (includes DB connectivity)
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = async (ctx, report) =>
+    {
+        ctx.Response.ContentType = "application/json";
+        var checks = report.Entries.Select(e => new
+        {
+            name     = e.Key,
+            status   = e.Value.Status.ToString().ToLowerInvariant(),
+            duration = e.Value.Duration.TotalMilliseconds,
+            error    = e.Value.Exception?.Message
+        });
+        var result = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            status  = report.Status.ToString().ToLowerInvariant(),
+            checks,
+            totalDuration = report.TotalDuration.TotalMilliseconds
+        });
+        await ctx.Response.WriteAsync(result);
+    }
+});
 
 // Auth runs before tenant so the JWT claim is available if needed later
 app.UseAuthentication();
