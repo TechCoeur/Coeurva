@@ -4,20 +4,7 @@ export function AuthBrand() {
       <div className="auth-brand-blob" style={{ width: 300, height: 300, right: -80, bottom: -80 }} />
       <div className="auth-brand-blob" style={{ width: 180, height: 180, left: -50, top: -50, opacity: 0.04 }} />
       <div className="auth-brand-content">
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 148" fill="none" style={{ width: 160, height: 148 }}>
-          <defs>
-            <linearGradient id="lgBrand" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#5B8FCC"/>
-              <stop offset="100%" stopColor="#3DB872"/>
-            </linearGradient>
-          </defs>
-          <line x1="18" y1="130" x2="18" y2="10" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeLinecap="round"/>
-          <polyline points="18,10 14,18 22,18" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"/>
-          <line x1="18" y1="130" x2="152" y2="130" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeLinecap="round"/>
-          <polyline points="152,130 145,126 145,134" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round"/>
-          <polyline points="18,44 45,18 73,88 90,45 113,100 140,38" fill="none" stroke="url(#lgBrand)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-          <path d="M140.86,28.94 L136.36,38.44 L145.36,38.44 Z" fill="#3DB872"/>
-        </svg>
+        <img src="/logo-mark.svg" alt="Coeurva" style={{ width: 80, height: 74, filter: 'brightness(0) invert(1) opacity(0.9)' }} />
         <span className="auth-brand-wordmark">Coeurva</span>
         <div className="auth-brand-tagline">Finance that flows. Business that grows.</div>
         <div className="auth-brand-byline">By TechCoeur</div>
