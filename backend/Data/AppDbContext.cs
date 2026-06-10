@@ -75,13 +75,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
         // Global query filters — automatically scope TenantedEntity queries to current tenant
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
-            if (!typeof(TenantedEntity).IsAssignableFrom(entityType.ClrType)) continue;
-
-            var method = typeof(AppDbContext)
-                .GetMethod(nameof(ApplyTenantFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-                .MakeGenericMethod(entityType.ClrType);
-
-            method.Invoke(null, [modelBuilder, tenantContext]);
+            var clr = entityType.ClrType;
+            if (typeof(SoftDeletableEntity).IsAssignableFrom(clr))
+            {
+                typeof(AppDbContext)
+                    .GetMethod(nameof(ApplySoftDeleteFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                    .MakeGenericMethod(clr)
+                    .Invoke(null, [modelBuilder, tenantContext]);
+            }
+            else if (typeof(TenantedEntity).IsAssignableFrom(clr))
+            {
+                typeof(AppDbContext)
+                    .GetMethod(nameof(ApplyTenantFilter), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                    .MakeGenericMethod(clr)
+                    .Invoke(null, [modelBuilder, tenantContext]);
+            }
         }
     }
 
@@ -89,6 +97,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
         where T : TenantedEntity
     {
         modelBuilder.Entity<T>().HasQueryFilter(e => e.TenantId == tenantContext.TenantId);
+    }
+
+    private static void ApplySoftDeleteFilter<T>(ModelBuilder modelBuilder, ITenantContext tenantContext)
+        where T : SoftDeletableEntity
+    {
+        modelBuilder.Entity<T>().HasQueryFilter(e => e.TenantId == tenantContext.TenantId && !e.IsDeleted);
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

@@ -1,6 +1,6 @@
 namespace Coeurva.Api.Entities;
 
-public class Branch : TenantedEntity
+public class Branch : SoftDeletableEntity
 {
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
