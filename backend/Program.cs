@@ -70,6 +70,9 @@ builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>()
 // Dapper — singleton connection factory (reads CONNECTION_STRING / DATABASE_URL)
 builder.Services.AddSingleton<DapperContext>();
 
+// Encryption — AES-256-GCM; throws InvalidOperationException at startup if key is missing/invalid
+builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
+
 // Tenant context — scoped so it lives for exactly one request
 builder.Services.AddScoped<ITenantContext, TenantContext>();
 
