@@ -12,6 +12,7 @@ import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { TeamPage } from './pages/TeamPage'
+import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 
 export default function App() {
   return (
@@ -25,13 +26,15 @@ export default function App() {
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
 
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/invoices" element={<InvoicesPage />} />
-        <Route path="/payments" element={<PaymentsPage />} />
-        <Route path="/accounting" element={<AccountingPage />} />
-        <Route path="/reports" element={<ReportsPage />} />
-        <Route path="/reports/ai" element={<ReportsPage />} />
-        <Route path="/team" element={<TeamPage />} />
+        <Route element={<AuthenticatedLayout />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/invoices" element={<InvoicesPage />} />
+          <Route path="/payments" element={<PaymentsPage />} />
+          <Route path="/accounting" element={<AccountingPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/reports/ai" element={<ReportsPage />} />
+          <Route path="/team" element={<TeamPage />} />
+        </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>

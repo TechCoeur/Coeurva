@@ -608,6 +608,7 @@ body {
 .success-sub   { font-size: 13px; color: var(--muted); line-height: 1.6; }
 .auth-error { font-size: 12px; color: var(--danger-fg); background: var(--danger-bg, #fff0f0); border: 1px solid var(--danger-border, #fecaca); border-radius: 6px; padding: 10px 12px; margin-bottom: 16px; }
 .auth-success-banner { font-size: 12px; color: var(--success-fg); background: var(--success-bg); border: 1px solid var(--success-border, #bbf7d0); border-radius: 6px; padding: 10px 12px; margin-bottom: 16px; }
+.auth-warning-banner { font-size: 12px; color: #92400e; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; padding: 10px 12px; margin-bottom: 16px; }
 .input-error { border-color: var(--danger-fg) !important; }
 
 /* ── Hamburger ───────────────────────────────────────────── */

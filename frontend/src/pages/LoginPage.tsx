@@ -10,6 +10,7 @@ export function LoginPage() {
   const [checking, setChecking] = useState(true)
   const [showPwd, setShowPwd] = useState(false)
   const passwordUpdated = searchParams.get('message') === 'password-updated'
+  const sessionExpired = searchParams.get('reason') === 'inactivity'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -26,6 +27,11 @@ export function LoginPage() {
       <div className="auth-form-panel">
         <AuthMobileHeader />
         <div className="auth-card">
+          {sessionExpired && (
+            <div className="auth-warning-banner" role="status">
+              Your session expired due to inactivity. Please sign in again.
+            </div>
+          )}
           {passwordUpdated && (
             <div className="auth-success-banner" role="status">
               Password updated successfully — please sign in with your new password.
