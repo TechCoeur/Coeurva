@@ -83,8 +83,12 @@ builder.Services.AddHttpClient<IAuthService, AuthService>();
 // Storage service — uses HttpClient to call Supabase Storage
 builder.Services.AddHttpClient<IStorageService, StorageService>();
 
-// Email service — uses HttpClient to call Resend REST API
-builder.Services.AddHttpClient<IEmailService, ResendEmailService>();
+// Email service — provider selected by EMAIL_PROVIDER env var ("resend" | "gmail", default "resend")
+var emailProvider = builder.Configuration["EMAIL_PROVIDER"] ?? "resend";
+if (emailProvider.Equals("gmail", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddSingleton<IEmailService, GmailSmtpEmailService>();
+else
+    builder.Services.AddHttpClient<IEmailService, ResendEmailService>();
 
 // Database
 var connectionString = builder.Configuration["DATABASE_URL"]
