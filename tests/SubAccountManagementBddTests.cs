@@ -5,6 +5,7 @@ using Coeurva.Api.Data;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -88,6 +89,11 @@ public class SubAccountManagementBddTests
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(name)
+            // Disable model caching so each test gets its own compiled model with
+            // its own tenantContext captured in the global query filter lambdas.
+            // Without this, EF Core reuses the first model built in the process,
+            // causing filter lambdas to close over a stale tenantContext reference.
+            .EnableServiceProviderCaching(false)
             .Options;
         return new AppDbContext(options, tc);
     }
@@ -144,7 +150,7 @@ public class SubAccountManagementBddTests
         Id            = Guid.NewGuid(),
         TenantId      = tenantId,
         SubAccountId  = subAccountId,
-        InvoiceNumber = $"INV-{Guid.NewGuid():N[..6]}",
+        InvoiceNumber = $"INV-{Guid.NewGuid().ToString("N")[..6]}",
         Amount        = 100m,
         IssuedDate    = DateTimeOffset.UtcNow
     };

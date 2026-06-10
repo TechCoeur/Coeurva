@@ -11,6 +11,7 @@ import { InvoicesPage } from './pages/InvoicesPage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { ReportsPage } from './pages/ReportsPage'
+import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
@@ -52,6 +53,14 @@ export default function App() {
             element={
               <RequireRole action="view:reports" message="You don't have permission to access Reports">
                 <ReportsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/consolidated/pl"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <ConsolidatedPLPage />
               </RequireRole>
             }
           />
