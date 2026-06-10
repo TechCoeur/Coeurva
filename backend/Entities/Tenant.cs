@@ -17,5 +17,9 @@ public class Tenant : BaseEntity
     /// <summary>IANA timezone identifier (e.g. Asia/Manila).</summary>
     public string Timezone { get; set; } = "Asia/Manila";
 
+    /// <summary>Tax Identification Number — encrypted at rest.</summary>
+    [Pii]
+    public string? Tin { get; set; }
+
     public ICollection<TenantInvite> Invites { get; set; } = [];
 }

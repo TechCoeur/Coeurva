@@ -6,6 +6,7 @@ using Coeurva.Api.Entities;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Jobs;
 using Coeurva.Api.Middleware;
+using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
 using FluentValidation;
 using Hangfire;
@@ -72,6 +73,7 @@ builder.Services.AddSingleton<DapperContext>();
 
 // Encryption — AES-256-GCM; throws InvalidOperationException at startup if key is missing/invalid
 builder.Services.AddSingleton<IEncryptionService, EncryptionService>();
+builder.Services.AddSingleton(typeof(PiiMapper<>));
 
 // Tenant context — scoped so it lives for exactly one request
 builder.Services.AddScoped<ITenantContext, TenantContext>();
@@ -79,6 +81,11 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 // Audit service — scoped; needs IHttpContextAccessor for user/IP resolution
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditService>();
+
+// Chain hash service + repositories
+builder.Services.AddSingleton<IChainHashService, ChainHashService>();
+builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+builder.Services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
 
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();

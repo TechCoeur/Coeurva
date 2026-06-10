@@ -16,6 +16,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
+    public DbSet<Contact> Contacts => Set<Contact>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +39,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.DefaultCurrency).HasColumnName("default_currency").HasMaxLength(10).HasDefaultValue("PHP");
             entity.Property(e => e.BusinessType).HasColumnName("business_type").HasMaxLength(100);
             entity.Property(e => e.Timezone).HasColumnName("timezone").HasMaxLength(100).HasDefaultValue("Asia/Manila");
+            entity.Property(e => e.Tin).HasColumnName("tin").HasColumnType("text");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);
