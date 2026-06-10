@@ -385,7 +385,8 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnName("id");
 
                     b.Property<string>("Address")
-                        .HasColumnType("text");
+                        .HasColumnType("text")
+                        .HasColumnName("address");
 
                     b.Property<string>("BusinessType")
                         .HasMaxLength(100)
@@ -393,7 +394,9 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnName("business_type");
 
                     b.Property<string>("ContactEmail")
-                        .HasColumnType("text");
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("contact_email");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -414,7 +417,8 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnName("is_active");
 
                     b.Property<string>("LogoUrl")
-                        .HasColumnType("text");
+                        .HasColumnType("text")
+                        .HasColumnName("logo_url");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -427,7 +431,9 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnName("owner_id");
 
                     b.Property<string>("Phone")
-                        .HasColumnType("text");
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
 
                     b.Property<string>("Slug")
                         .IsRequired()
