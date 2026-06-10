@@ -14,6 +14,7 @@ import { ReportsPage } from './pages/ReportsPage'
 import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
+import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 import { RequireRole } from './components/auth/RequireRole'
@@ -64,6 +65,14 @@ export default function App() {
           />
           <Route path="/settings" element={<ProfileSettingsPage />} />
           <Route path="/settings/profile" element={<ProfileSettingsPage />} />
+          <Route
+            path="/settings/sub-accounts"
+            element={
+              <RequireRole action="manage:billing" message="Only owners can manage sub-accounts">
+                <SubAccountsSettingsPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="/settings/team"
             element={

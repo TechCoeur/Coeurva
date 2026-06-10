@@ -13,6 +13,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<TenantUser> TenantUsers => Set<TenantUser>();
     public DbSet<UserRole> UserRoles => Set<UserRole>();
     public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<SubAccount> SubAccounts => Set<SubAccount>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Currency> Currencies => Set<Currency>();
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
@@ -78,6 +79,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.HasIndex(e => new { e.UserId, e.TenantId }).IsUnique();
             entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId);
+        });
+
+        modelBuilder.Entity<SubAccount>(entity =>
+        {
+            entity.ToTable("sub_accounts");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.Name).HasColumnName("name").IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Description).HasColumnName("description");
+            entity.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasDefaultValue(false);
+            entity.Property(e => e.DeletedAt).HasColumnName("deleted_at");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.HasOne(e => e.Tenant).WithMany().HasForeignKey(e => e.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // Global query filters — automatically scope TenantedEntity queries to current tenant

@@ -41,6 +41,26 @@ public class TenantMiddleware(RequestDelegate next)
         }
 
         tenantContext.SetTenant(tenant);
+
+        if (context.Request.Headers.TryGetValue("X-Sub-Account-ID", out var subAccountHeader)
+            && Guid.TryParse(subAccountHeader, out var subAccountId))
+        {
+            // Validate the sub-account belongs to this tenant before accepting it.
+            // Prevents cross-tenant scope injection via a forged header.
+            var subAccountBelongsToTenant = await db.SubAccounts
+                .AsNoTracking()
+                .AnyAsync(s => s.Id == subAccountId && s.TenantId == tenant.Id && !s.IsDeleted);
+
+            if (!subAccountBelongsToTenant)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new { error = "Sub-account not found or does not belong to this tenant." });
+                return;
+            }
+
+            tenantContext.SetSubAccountId(subAccountId);
+        }
+
         await next(context);
     }
 }

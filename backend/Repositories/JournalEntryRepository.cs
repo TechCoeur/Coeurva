@@ -12,7 +12,7 @@ public interface IJournalEntryRepository
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
-public class JournalEntryRepository(DapperContext dapperContext, IChainHashService chainHashService) : IJournalEntryRepository
+public class JournalEntryRepository(DapperContext dapperContext, IChainHashService chainHashService, ITenantContext tenantContext) : IJournalEntryRepository
 {
     public async Task<JournalEntry> InsertAsync(JournalEntry entry, CancellationToken cancellationToken = default)
     {
@@ -39,16 +39,18 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
             previousHash ?? ChainHashService.Genesis);
 
         entry.ChainHash = chainHash;
+        entry.SubAccountId = tenantContext.ActiveSubAccountId;
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO journal_entries (id, tenant_id, entry_number, amount, entry_date, chain_hash, is_deleted, created_at, updated_at)
-            VALUES (@Id, @TenantId, @EntryNumber, @Amount, @EntryDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
+            INSERT INTO journal_entries (id, tenant_id, sub_account_id, entry_number, amount, entry_date, chain_hash, is_deleted, created_at, updated_at)
+            VALUES (@Id, @TenantId, @SubAccountId, @EntryNumber, @Amount, @EntryDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
             """,
             new
             {
                 entry.Id,
                 entry.TenantId,
+                entry.SubAccountId,
                 entry.EntryNumber,
                 entry.Amount,
                 entry.EntryDate,
@@ -66,11 +68,20 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
     {
         using var connection = dapperContext.CreateConnection();
 
-        var sql = includeDeleted
-            ? "SELECT * FROM journal_entries WHERE tenant_id = @TenantId ORDER BY created_at DESC"
-            : "SELECT * FROM journal_entries WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY created_at DESC";
+        var subAccountFilter = tenantContext.ActiveSubAccountId.HasValue
+            ? "AND (sub_account_id = @SubAccountId OR sub_account_id IS NULL)"
+            : string.Empty;
 
-        return await connection.QueryAsync<JournalEntry>(sql, new { TenantId = tenantId });
+        var deletedFilter = includeDeleted ? string.Empty : "AND is_deleted = false";
+
+        var sql = $"""
+            SELECT * FROM journal_entries
+            WHERE tenant_id = @TenantId {deletedFilter} {subAccountFilter}
+            ORDER BY created_at DESC
+            """;
+
+        return await connection.QueryAsync<JournalEntry>(sql,
+            new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)

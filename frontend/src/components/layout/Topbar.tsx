@@ -1,3 +1,5 @@
+import { SubAccountSwitcher } from './SubAccountSwitcher'
+
 interface TopbarProps {
   title: string
   subtitle?: string
@@ -22,6 +24,7 @@ export function Topbar({ title, subtitle, initials = 'JT', onMenuClick }: Topbar
         </div>
       </div>
       <div className="topbar-right">
+        <SubAccountSwitcher />
         <span className="topbar-badge">PHP ₱</span>
         <button className="topbar-icon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

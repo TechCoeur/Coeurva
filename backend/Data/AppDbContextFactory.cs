@@ -24,6 +24,8 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
         public Entities.Tenant? Tenant => null;
         public Guid? TenantId => null;
         public bool HasTenant => false;
+        public Guid? ActiveSubAccountId => null;
         public void SetTenant(Entities.Tenant tenant) { }
+        public void SetSubAccountId(Guid? subAccountId) { }
     }
 }

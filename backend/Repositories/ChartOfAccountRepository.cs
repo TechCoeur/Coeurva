@@ -1,5 +1,6 @@
 using Coeurva.Api.Entities;
 using Coeurva.Api.Infrastructure;
+using Coeurva.Api.Services;
 using Dapper;
 
 namespace Coeurva.Api.Repositories;
@@ -11,21 +12,24 @@ public interface IChartOfAccountRepository
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
-public class ChartOfAccountRepository(DapperContext dapperContext) : IChartOfAccountRepository
+public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContext tenantContext) : IChartOfAccountRepository
 {
     public async Task<ChartOfAccount> InsertAsync(ChartOfAccount account, CancellationToken cancellationToken = default)
     {
         using var connection = dapperContext.CreateConnection();
 
+        account.SubAccountId = tenantContext.ActiveSubAccountId;
+
         await connection.ExecuteAsync(
             """
-            INSERT INTO chart_of_accounts (id, tenant_id, account_code, account_name, account_type, is_deleted, created_at, updated_at)
-            VALUES (@Id, @TenantId, @AccountCode, @AccountName, @AccountType, false, @CreatedAt, @UpdatedAt)
+            INSERT INTO chart_of_accounts (id, tenant_id, sub_account_id, account_code, account_name, account_type, is_deleted, created_at, updated_at)
+            VALUES (@Id, @TenantId, @SubAccountId, @AccountCode, @AccountName, @AccountType, false, @CreatedAt, @UpdatedAt)
             """,
             new
             {
                 account.Id,
                 account.TenantId,
+                account.SubAccountId,
                 account.AccountCode,
                 account.AccountName,
                 account.AccountType,
@@ -40,11 +44,20 @@ public class ChartOfAccountRepository(DapperContext dapperContext) : IChartOfAcc
     {
         using var connection = dapperContext.CreateConnection();
 
-        var sql = includeDeleted
-            ? "SELECT * FROM chart_of_accounts WHERE tenant_id = @TenantId ORDER BY account_code"
-            : "SELECT * FROM chart_of_accounts WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY account_code";
+        var subAccountFilter = tenantContext.ActiveSubAccountId.HasValue
+            ? "AND (sub_account_id = @SubAccountId OR sub_account_id IS NULL)"
+            : string.Empty;
 
-        return await connection.QueryAsync<ChartOfAccount>(sql, new { TenantId = tenantId });
+        var deletedFilter = includeDeleted ? string.Empty : "AND is_deleted = false";
+
+        var sql = $"""
+            SELECT * FROM chart_of_accounts
+            WHERE tenant_id = @TenantId {deletedFilter} {subAccountFilter}
+            ORDER BY account_code
+            """;
+
+        return await connection.QueryAsync<ChartOfAccount>(sql,
+            new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)

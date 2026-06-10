@@ -12,7 +12,7 @@ public interface IInvoiceRepository
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
-public class InvoiceRepository(DapperContext dapperContext, IChainHashService chainHashService) : IInvoiceRepository
+public class InvoiceRepository(DapperContext dapperContext, IChainHashService chainHashService, ITenantContext tenantContext) : IInvoiceRepository
 {
     public async Task<Invoice> InsertAsync(Invoice invoice, CancellationToken cancellationToken = default)
     {
@@ -39,16 +39,18 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
             previousHash ?? ChainHashService.Genesis);
 
         invoice.ChainHash = chainHash;
+        invoice.SubAccountId = tenantContext.ActiveSubAccountId;
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO invoices (id, tenant_id, invoice_number, amount, issued_date, chain_hash, is_deleted, created_at, updated_at)
-            VALUES (@Id, @TenantId, @InvoiceNumber, @Amount, @IssuedDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
+            INSERT INTO invoices (id, tenant_id, sub_account_id, invoice_number, amount, issued_date, chain_hash, is_deleted, created_at, updated_at)
+            VALUES (@Id, @TenantId, @SubAccountId, @InvoiceNumber, @Amount, @IssuedDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
             """,
             new
             {
                 invoice.Id,
                 invoice.TenantId,
+                invoice.SubAccountId,
                 invoice.InvoiceNumber,
                 invoice.Amount,
                 invoice.IssuedDate,
@@ -66,11 +68,20 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
     {
         using var connection = dapperContext.CreateConnection();
 
-        var sql = includeDeleted
-            ? "SELECT * FROM invoices WHERE tenant_id = @TenantId ORDER BY created_at DESC"
-            : "SELECT * FROM invoices WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY created_at DESC";
+        var subAccountFilter = tenantContext.ActiveSubAccountId.HasValue
+            ? "AND (sub_account_id = @SubAccountId OR sub_account_id IS NULL)"
+            : string.Empty;
 
-        return await connection.QueryAsync<Invoice>(sql, new { TenantId = tenantId });
+        var deletedFilter = includeDeleted ? string.Empty : "AND is_deleted = false";
+
+        var sql = $"""
+            SELECT * FROM invoices
+            WHERE tenant_id = @TenantId {deletedFilter} {subAccountFilter}
+            ORDER BY created_at DESC
+            """;
+
+        return await connection.QueryAsync<Invoice>(sql,
+            new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)

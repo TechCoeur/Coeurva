@@ -29,6 +29,8 @@ public class PiiFieldEncryptionBddTests
         public Guid? TenantId => _tenant.Id;
         public bool HasTenant => true;
         public void SetTenant(Tenant tenant) { /* no-op for tests */ }
+        public Guid? ActiveSubAccountId => null;
+        public void SetSubAccountId(Guid? subAccountId) { }
     }
 
     private static (AppDbContext db, PiiMapper<Tenant> mapper) BuildSut(string dbName)

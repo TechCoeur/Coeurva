@@ -14,4 +14,6 @@ public class Contact : SoftDeletableEntity
 
     [Pii]
     public string? BankAccountNumber { get; set; }
+
+    public Guid? SubAccountId { get; set; }
 }

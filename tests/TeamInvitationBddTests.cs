@@ -59,6 +59,8 @@ public class TeamInvitationBddTests
         public Guid?   TenantId  => FixedTenantId;
         public bool    HasTenant => true;
         public void    SetTenant(Tenant tenant) { }
+        public Guid?   ActiveSubAccountId => null;
+        public void    SetSubAccountId(Guid? subAccountId) { }
     }
 
     private sealed class CapturingEmailService : IEmailService

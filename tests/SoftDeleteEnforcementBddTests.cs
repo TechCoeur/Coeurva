@@ -43,6 +43,8 @@ public class SoftDeleteEnforcementBddTests
         public Guid? TenantId => _tenant.Id;
         public bool HasTenant => true;
         public void SetTenant(Tenant tenant) { }
+        public Guid? ActiveSubAccountId => null;
+        public void SetSubAccountId(Guid? subAccountId) { }
     }
 
     /// <summary>

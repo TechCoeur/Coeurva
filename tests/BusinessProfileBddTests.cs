@@ -52,6 +52,8 @@ public class BusinessProfileBddTests
         public Guid? TenantId   => Tenant?.Id;
         public bool  HasTenant  => true;
         public void  SetTenant(Tenant tenant) { }
+        public Guid? ActiveSubAccountId => null;
+        public void  SetSubAccountId(Guid? subAccountId) { }
     }
 
     private sealed class CapturingSettingsRepository : ISettingsRepository
