@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton'
 import { supabase } from '../lib/supabase'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const [checking, setChecking] = useState(true)
   const [showPwd, setShowPwd] = useState(false)
+  const passwordUpdated = searchParams.get('message') === 'password-updated'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -24,6 +26,11 @@ export function LoginPage() {
       <div className="auth-form-panel">
         <AuthMobileHeader />
         <div className="auth-card">
+          {passwordUpdated && (
+            <div className="auth-success-banner" role="status">
+              Password updated successfully — please sign in with your new password.
+            </div>
+          )}
           <div className="auth-card-title">Welcome back</div>
           <div className="auth-card-sub">Sign in to your Coeurva account</div>
 

@@ -1,9 +1,36 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
+import { supabase } from '../lib/supabase'
 
 export function ForgotPasswordPage() {
+  const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + '/reset-password',
+      })
+      if (error) throw error
+    } catch (err: unknown) {
+      // Only surface genuine network/service errors, not "email not found"
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!msg.toLowerCase().includes('not found') && !msg.toLowerCase().includes('no user')) {
+        setError(msg)
+        setLoading(false)
+        return
+      }
+    }
+    // Always show success to avoid email enumeration
+    setSent(true)
+    setLoading(false)
+  }
 
   return (
     <div className="auth-split">
@@ -28,21 +55,36 @@ export function ForgotPasswordPage() {
               </div>
             </div>
           ) : (
-            <>
+            <form onSubmit={handleSubmit}>
               <div className="auth-card-title">Reset your password</div>
               <div className="auth-card-sub">Enter the email address on your account and we'll send you a reset link.</div>
 
+              {error && (
+                <div className="auth-error" role="alert">{error}</div>
+              )}
+
               <div className="form-group">
                 <label className="form-label" htmlFor="email">Email address</label>
-                <input id="email" className="form-input" type="email" placeholder="you@company.com" autoComplete="email" />
+                <input
+                  id="email"
+                  className="form-input"
+                  type="email"
+                  placeholder="you@company.com"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                />
               </div>
 
-              <button className="auth-submit" onClick={() => setSent(true)}>Send reset link</button>
+              <button className="auth-submit" type="submit" disabled={loading}>
+                {loading ? 'Sending…' : 'Send reset link'}
+              </button>
 
               <div className="auth-footer-link">
                 <Link to="/login">← Back to sign in</Link>
               </div>
-            </>
+            </form>
           )}
         </div>
       </div>
