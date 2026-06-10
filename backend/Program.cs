@@ -83,9 +83,14 @@ builder.Services.AddHttpClient<IAuthService, AuthService>();
 // Storage service — uses HttpClient to call Supabase Storage
 builder.Services.AddHttpClient<IStorageService, StorageService>();
 
-// Email service — provider selected by EMAIL_PROVIDER env var ("resend" | "gmail", default "resend")
+// Email service — provider selected by EMAIL_PROVIDER env var:
+//   "resend"      — Resend REST API via HttpClient (default)
+//   "gmail"       — Gmail SMTP with App Password
+//   "gmail-oauth2"— Gmail SMTP with Service Account + domain-wide delegation (recommended for Workspace)
 var emailProvider = builder.Configuration["EMAIL_PROVIDER"] ?? "resend";
-if (emailProvider.Equals("gmail", StringComparison.OrdinalIgnoreCase))
+if (emailProvider.Equals("gmail-oauth2", StringComparison.OrdinalIgnoreCase))
+    builder.Services.AddSingleton<IEmailService, GmailOAuth2EmailService>();
+else if (emailProvider.Equals("gmail", StringComparison.OrdinalIgnoreCase))
     builder.Services.AddSingleton<IEmailService, GmailSmtpEmailService>();
 else
     builder.Services.AddHttpClient<IEmailService, ResendEmailService>();
