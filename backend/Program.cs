@@ -89,7 +89,7 @@ builder.Services.AddHttpClient<IStorageService, StorageService>();
 //   "gmail-oauth2"— Gmail SMTP with Service Account + domain-wide delegation (recommended for Workspace)
 var emailProvider = builder.Configuration["EMAIL_PROVIDER"] ?? "resend";
 if (emailProvider.Equals("gmail-oauth2", StringComparison.OrdinalIgnoreCase))
-    builder.Services.AddSingleton<IEmailService, GmailOAuth2EmailService>();
+    builder.Services.AddHttpClient<IEmailService, GmailOAuth2EmailService>();
 else if (emailProvider.Equals("gmail", StringComparison.OrdinalIgnoreCase))
     builder.Services.AddSingleton<IEmailService, GmailSmtpEmailService>();
 else
