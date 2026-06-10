@@ -13,8 +13,11 @@ import { AccountingPage } from './pages/AccountingPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
+import { TeamSettingsPage } from './pages/settings/Team'
+import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 import { RequireRole } from './components/auth/RequireRole'
+import { ToastProvider } from './contexts/ToastContext'
 
 export default function App() {
   return (
@@ -27,6 +30,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
+        <Route path="/join" element={<ToastProvider><JoinAcceptPage /></ToastProvider>} />
 
         <Route element={<AuthenticatedLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -60,6 +64,14 @@ export default function App() {
           />
           <Route path="/settings" element={<ProfileSettingsPage />} />
           <Route path="/settings/profile" element={<ProfileSettingsPage />} />
+          <Route
+            path="/settings/team"
+            element={
+              <RequireRole action="manage:team" message="You don't have permission to manage the team">
+                <TeamSettingsPage />
+              </RequireRole>
+            }
+          />
           <Route
             path="/settings/billing"
             element={

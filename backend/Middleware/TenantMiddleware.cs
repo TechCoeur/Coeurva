@@ -15,7 +15,8 @@ public class TenantMiddleware(RequestDelegate next)
             context.Request.Path.StartsWithSegments("/auth") ||
             context.Request.Path.StartsWithSegments("/api/auth") ||
             context.Request.Path.StartsWithSegments("/api/onboarding") ||
-            context.Request.Path.StartsWithSegments("/api/email"))
+            context.Request.Path.StartsWithSegments("/api/email") ||
+            context.Request.Path.StartsWithSegments("/api/join"))
         {
             await next(context);
             return;
