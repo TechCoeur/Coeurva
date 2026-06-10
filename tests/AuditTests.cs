@@ -7,19 +7,19 @@ namespace Coeurva.Api.Tests;
 public class AuditActionTests
 {
     [Theory]
-    [InlineData(AuditAction.Created, "Created")]
-    [InlineData(AuditAction.Updated, "Updated")]
-    [InlineData(AuditAction.Deleted, "Deleted")]
+    [InlineData(AuditAction.INSERT,      "INSERT")]
+    [InlineData(AuditAction.UPDATE,      "UPDATE")]
+    [InlineData(AuditAction.SOFT_DELETE, "SOFT_DELETE")]
     public void AuditAction_ToString_MatchesExpected(AuditAction action, string expected)
     {
         Assert.Equal(expected, action.ToString());
     }
 
     [Theory]
-    [InlineData("Created",  true,  AuditAction.Created)]
-    [InlineData("updated",  true,  AuditAction.Updated)]
-    [InlineData("DELETED",  true,  AuditAction.Deleted)]
-    [InlineData("unknown",  false, default(AuditAction))]
+    [InlineData("INSERT",      true,  AuditAction.INSERT)]
+    [InlineData("update",      true,  AuditAction.UPDATE)]
+    [InlineData("SOFT_DELETE", true,  AuditAction.SOFT_DELETE)]
+    [InlineData("unknown",     false, default(AuditAction))]
     public void AuditAction_TryParse_CaseInsensitive(string input, bool shouldSucceed, AuditAction expected)
     {
         var success = Enum.TryParse<AuditAction>(input, ignoreCase: true, out var result);
@@ -66,7 +66,7 @@ public class AuditLogEntityTests
         {
             TenantId   = tenantId,
             UserId     = userId,
-            Action     = AuditAction.Created.ToString(),
+            Action     = AuditAction.INSERT.ToString(),
             EntityName = "Branch",
             EntityId   = Guid.NewGuid().ToString(),
             NewValues  = """{"name":"Main Branch"}""",
@@ -75,7 +75,7 @@ public class AuditLogEntityTests
 
         Assert.Equal(tenantId, log.TenantId);
         Assert.Equal(userId,   log.UserId);
-        Assert.Equal("Created", log.Action);
+        Assert.Equal("INSERT", log.Action);
         Assert.Equal("Branch",  log.EntityName);
         Assert.NotNull(log.NewValues);
         Assert.Equal("192.168.1.1", log.IpAddress);
@@ -128,13 +128,13 @@ public class AuditLogResponseTests
 
         var response = new AuditLogResponse(
             id, tenantId, userId,
-            "Created", "Branch", id.ToString(),
+            "INSERT", "Branch", id.ToString(),
             null, """{"name":"HQ"}""",
             "10.0.0.1", now);
 
         Assert.Equal(id,       response.Id);
         Assert.Equal(tenantId, response.TenantId);
-        Assert.Equal("Created", response.Action);
+        Assert.Equal("INSERT", response.Action);
         Assert.Equal("Branch",  response.EntityName);
         Assert.Equal("10.0.0.1", response.IpAddress);
     }

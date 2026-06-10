@@ -92,7 +92,7 @@ public class AuditTrailBddTests
         var newValues  = new { Number = "INV-0001", Amount = 1500.00m, Currency = "PHP" };
 
         // When: the invoice is persisted and the audit service is called
-        await svc.LogAsync(AuditAction.Created, "Invoice", invoiceId.ToString(),
+        await svc.LogAsync(AuditAction.INSERT, "Invoice", invoiceId.ToString(),
             oldValues: null, newValues: newValues);
 
         // Then: exactly one audit_log row is written
@@ -104,8 +104,8 @@ public class AuditTrailBddTests
         // entity_type = 'Invoice'
         Assert.Equal("Invoice", log.EntityName);
 
-        // action = 'Created' (maps to AuditAction.Created)
-        Assert.Equal("Created", log.Action);
+        // action = 'INSERT'
+        Assert.Equal("INSERT", log.Action);
 
         // entity_id matches the invoice
         Assert.Equal(invoiceId.ToString(), log.EntityId);
@@ -132,15 +132,15 @@ public class AuditTrailBddTests
         var (db, svc, _) = BuildSut(nameof(Scenario1_AuditLog_IsAppendOnly_SecondCreateDoesNotOverwrite));
 
         // When: both are persisted
-        await svc.LogAsync(AuditAction.Created, "Invoice", Guid.NewGuid().ToString(),
+        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
             null, new { Number = "INV-0001" });
-        await svc.LogAsync(AuditAction.Created, "Invoice", Guid.NewGuid().ToString(),
+        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
             null, new { Number = "INV-0002" });
 
         // Then: both audit rows exist — logs are append-only
         var logs = await db.AuditLogs.ToListAsync();
         Assert.Equal(2, logs.Count);
-        Assert.All(logs, l => Assert.Equal("Created", l.Action));
+        Assert.All(logs, l => Assert.Equal("INSERT", l.Action));
     }
 
     // ── Scenario 2: Updating an invoice record ────────────────────────────────
@@ -155,12 +155,12 @@ public class AuditTrailBddTests
         var newValues = new { Number = "INV-0001", Amount = 1800.00m };
 
         // When: the update is persisted
-        await svc.LogAsync(AuditAction.Updated, "Invoice", invoiceId.ToString(),
+        await svc.LogAsync(AuditAction.UPDATE, "Invoice", invoiceId.ToString(),
             oldValues, newValues);
 
         // Then: audit row has action='Updated'
         var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        Assert.Equal("Updated", log.Action);
+        Assert.Equal("UPDATE", log.Action);
 
         // And: old_value captures the pre-update state as JSON
         Assert.NotNull(log.OldValues);
@@ -180,7 +180,7 @@ public class AuditTrailBddTests
         var (db, svc, _) = BuildSut(nameof(Scenario2_OldAndNewJson_UseCamelCasePropertyNames));
 
         // When: an update is logged with a PascalCase CLR object
-        await svc.LogAsync(AuditAction.Updated, "Invoice", Guid.NewGuid().ToString(),
+        await svc.LogAsync(AuditAction.UPDATE, "Invoice", Guid.NewGuid().ToString(),
             new { DueDate = "2026-12-31" }, new { DueDate = "2027-01-31" });
 
         // Then: JSON keys are camelCase (dueDate), not PascalCase
@@ -216,12 +216,12 @@ public class AuditTrailBddTests
         branch.IsDeleted = true;
         await db.SaveChangesAsync();
 
-        await svc.LogAsync(AuditAction.SoftDeleted, "Branch", branchId.ToString(),
+        await svc.LogAsync(AuditAction.SOFT_DELETE, "Branch", branchId.ToString(),
             oldValues: snapshot, newValues: new { branch.Name, branch.Code, branch.IsDeleted });
 
         // Then: an audit_log row is inserted with action='SoftDeleted'
         var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        Assert.Equal("SoftDeleted", log.Action);
+        Assert.Equal("SOFT_DELETE", log.Action);
         Assert.Equal(branchId.ToString(), log.EntityId);
         Assert.Equal(FixedTenantId, log.TenantId);
     }
@@ -249,7 +249,7 @@ public class AuditTrailBddTests
         branch.IsDeleted = true;
         await db.SaveChangesAsync();
 
-        await svc.LogAsync(AuditAction.SoftDeleted, "Branch", branchId.ToString(),
+        await svc.LogAsync(AuditAction.SOFT_DELETE, "Branch", branchId.ToString(),
             null, new { IsDeleted = true });
 
         // Then: the original record is still present in the branches table
@@ -276,7 +276,7 @@ public class AuditTrailBddTests
         // Given: old_value should show the state before soft-deletion
         var (db, svc, _) = BuildSut(nameof(Scenario3_SoftDelete_OldValueCaptures_IsDeleted_False));
 
-        await svc.LogAsync(AuditAction.SoftDeleted, "Invoice", Guid.NewGuid().ToString(),
+        await svc.LogAsync(AuditAction.SOFT_DELETE, "Invoice", Guid.NewGuid().ToString(),
             oldValues: new { IsDeleted = false },
             newValues: new { IsDeleted = true });
 
@@ -309,7 +309,7 @@ public class AuditTrailBddTests
     {
         // Given: a committed audit log entry
         var (db, svc, _) = BuildSut(nameof(Scenario4_AuditLog_EntityKey_IsNeverModifiedByEf));
-        await svc.LogAsync(AuditAction.Created, "Invoice", Guid.NewGuid().ToString(),
+        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
             null, new { Amount = 500m });
 
         var log = Assert.Single(await db.AuditLogs.ToListAsync());

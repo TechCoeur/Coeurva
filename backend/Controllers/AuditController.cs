@@ -39,7 +39,7 @@ public class AuditController(IAuditService auditService) : ControllerBase
         if (!string.IsNullOrWhiteSpace(action))
         {
             if (!Enum.TryParse<AuditAction>(action, ignoreCase: true, out var a))
-                return BadRequest(new { error = $"Invalid action '{action}'. Valid values: Created, Updated, Deleted." });
+                return BadRequest(new { error = $"Invalid action '{action}'. Valid values: INSERT, UPDATE, SOFT_DELETE." });
             parsedAction = a;
         }
 

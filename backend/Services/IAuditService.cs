@@ -4,10 +4,9 @@ namespace Coeurva.Api.Services;
 
 public enum AuditAction
 {
-    Created,
-    Updated,
-    Deleted,
-    SoftDeleted
+    INSERT,
+    UPDATE,
+    SOFT_DELETE
 }
 
 public interface IAuditService
