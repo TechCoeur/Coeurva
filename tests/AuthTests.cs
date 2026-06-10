@@ -112,13 +112,13 @@ public class AuthServiceTests
     // ── DTOs ──────────────────────────────────────────────────────────────
 
     [Fact]
-    public void RegisterRequest_RequiresEmailPasswordAndFullName()
+    public void RegisterRequest_StoresBusinessNameEmailAndPassword()
     {
-        var req = new RegisterRequest("user@test.com", "password123", "Test User");
+        var req = new RegisterRequest("Acme Corp", "user@test.com", "P@ssw0rd!");
 
+        Assert.Equal("Acme Corp", req.BusinessName);
         Assert.Equal("user@test.com", req.Email);
-        Assert.Equal("password123", req.Password);
-        Assert.Equal("Test User", req.FullName);
+        Assert.Equal("P@ssw0rd!", req.Password);
     }
 
     [Fact]
