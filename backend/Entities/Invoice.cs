@@ -1,6 +1,6 @@
 namespace Coeurva.Api.Entities;
 
-public class Invoice : TenantedEntity
+public class Invoice : SoftDeletableEntity
 {
     public string InvoiceNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }

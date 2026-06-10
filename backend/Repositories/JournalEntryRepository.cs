@@ -8,6 +8,8 @@ namespace Coeurva.Api.Repositories;
 public interface IJournalEntryRepository
 {
     Task<JournalEntry> InsertAsync(JournalEntry entry, CancellationToken cancellationToken = default);
+    Task<IEnumerable<JournalEntry>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
+    Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
 public class JournalEntryRepository(DapperContext dapperContext, IChainHashService chainHashService) : IJournalEntryRepository
@@ -22,7 +24,7 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
             """
             SELECT chain_hash
             FROM journal_entries
-            WHERE tenant_id = @TenantId
+            WHERE tenant_id = @TenantId AND is_deleted = false
             ORDER BY created_at DESC, id DESC
             LIMIT 1
             """,
@@ -40,8 +42,8 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
 
         await connection.ExecuteAsync(
             """
-            INSERT INTO journal_entries (id, tenant_id, entry_number, amount, entry_date, chain_hash, created_at, updated_at)
-            VALUES (@Id, @TenantId, @EntryNumber, @Amount, @EntryDate, @ChainHash, @CreatedAt, @UpdatedAt)
+            INSERT INTO journal_entries (id, tenant_id, entry_number, amount, entry_date, chain_hash, is_deleted, created_at, updated_at)
+            VALUES (@Id, @TenantId, @EntryNumber, @Amount, @EntryDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
             """,
             new
             {
@@ -58,5 +60,57 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
 
         transaction.Commit();
         return entry;
+    }
+
+    public async Task<IEnumerable<JournalEntry>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var sql = includeDeleted
+            ? "SELECT * FROM journal_entries WHERE tenant_id = @TenantId ORDER BY created_at DESC"
+            : "SELECT * FROM journal_entries WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY created_at DESC";
+
+        return await connection.QueryAsync<JournalEntry>(sql, new { TenantId = tenantId });
+    }
+
+    public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        connection.Open();
+        using var transaction = connection.BeginTransaction();
+
+        var now = DateTimeOffset.UtcNow;
+
+        var affected = await connection.ExecuteAsync(
+            """
+            UPDATE journal_entries
+            SET is_deleted = true, deleted_at = @DeletedAt, updated_at = @UpdatedAt
+            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+            """,
+            new { Id = id, TenantId = tenantId, DeletedAt = now, UpdatedAt = now },
+            transaction);
+
+        if (affected == 0)
+        {
+            transaction.Rollback();
+            return;
+        }
+
+        await connection.ExecuteAsync(
+            """
+            INSERT INTO audit_logs (id, tenant_id, user_id, action, entity_name, entity_id, new_values, created_at)
+            VALUES (uuid_generate_v4(), @TenantId, @UserId, 'SOFT_DELETE', 'JournalEntry', @EntityId, @NewValues::jsonb, @CreatedAt)
+            """,
+            new
+            {
+                TenantId = tenantId,
+                UserId = deletedBy,
+                EntityId = id.ToString(),
+                NewValues = $"{{\"deleted_by\":\"{deletedBy}\",\"deleted_at\":\"{now:O}\"}}",
+                CreatedAt = now
+            },
+            transaction);
+
+        transaction.Commit();
     }
 }

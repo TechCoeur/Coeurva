@@ -40,6 +40,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.BusinessType).HasColumnName("business_type").HasMaxLength(100);
             entity.Property(e => e.Timezone).HasColumnName("timezone").HasMaxLength(100).HasDefaultValue("Asia/Manila");
             entity.Property(e => e.Tin).HasColumnName("tin").HasColumnType("text");
+            entity.Property(e => e.Address).HasColumnName("address");
+            entity.Property(e => e.Phone).HasColumnName("phone").HasMaxLength(30);
+            entity.Property(e => e.ContactEmail).HasColumnName("contact_email").HasMaxLength(254);
+            entity.Property(e => e.LogoUrl).HasColumnName("logo_url");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);

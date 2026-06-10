@@ -7,4 +7,5 @@ namespace Coeurva.Api.Entities;
 public abstract class SoftDeletableEntity : TenantedEntity
 {
     public bool IsDeleted { get; set; } = false;
+    public DateTimeOffset? DeletedAt { get; set; }
 }

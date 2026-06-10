@@ -12,7 +12,9 @@ import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { TeamPage } from './pages/TeamPage'
+import { ProfileSettingsPage } from './pages/settings/Profile'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
+import { RequireRole } from './components/auth/RequireRole'
 
 export default function App() {
   return (
@@ -31,9 +33,41 @@ export default function App() {
           <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
-          <Route path="/reports" element={<ReportsPage />} />
-          <Route path="/reports/ai" element={<ReportsPage />} />
-          <Route path="/team" element={<TeamPage />} />
+
+          <Route
+            path="/reports"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <ReportsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/ai"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <ReportsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/team"
+            element={
+              <RequireRole action="manage:team" message="You don't have permission to manage the team">
+                <TeamPage />
+              </RequireRole>
+            }
+          />
+          <Route path="/settings" element={<ProfileSettingsPage />} />
+          <Route path="/settings/profile" element={<ProfileSettingsPage />} />
+          <Route
+            path="/settings/billing"
+            element={
+              <RequireRole action="manage:billing" message="You don't have permission to access Billing">
+                <ProfileSettingsPage />
+              </RequireRole>
+            }
+          />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />

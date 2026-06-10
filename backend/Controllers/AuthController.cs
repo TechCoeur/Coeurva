@@ -1,8 +1,11 @@
+using Coeurva.Api.Data;
 using Coeurva.Api.DTOs.Auth;
+using Coeurva.Api.Entities;
 using Coeurva.Api.Services;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Coeurva.Api.Controllers;
 
@@ -11,7 +14,8 @@ namespace Coeurva.Api.Controllers;
 public class AuthController(
     IAuthService authService,
     IValidator<RegisterRequest> registerValidator,
-    IOAuthTenantService oauthTenantService) : ControllerBase
+    IOAuthTenantService oauthTenantService,
+    AppDbContext db) : ControllerBase
 {
     // POST /api/auth/register
     [HttpPost("register")]
@@ -68,13 +72,41 @@ public class AuthController(
     }
 
     // GET /api/auth/me
+    // Accepts optional X-Tenant-Slug header; when present resolves tenantId and role.
     [HttpGet("me")]
     [Authorize]
-    public IActionResult Me()
+    public async Task<IActionResult> Me([FromHeader(Name = "X-Tenant-Slug")] string? tenantSlug)
     {
         var userId = User.FindFirst("sub")?.Value;
         var email  = User.FindFirst("email")?.Value;
-        return Ok(new { userId, email });
+
+        if (tenantSlug is not null
+            && Guid.TryParse(userId, out var userGuid))
+        {
+            var tenant = await db.Tenants
+                .AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Slug == tenantSlug.ToLowerInvariant() && t.IsActive);
+
+            if (tenant is not null)
+            {
+                var userRole = await db.UserRoles
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(r => r.UserId == userGuid && r.TenantId == tenant.Id);
+
+                if (userRole is not null)
+                {
+                    return Ok(new
+                    {
+                        userId,
+                        email,
+                        tenantId = tenant.Id,
+                        role = userRole.Role.ToString().ToLowerInvariant()
+                    });
+                }
+            }
+        }
+
+        return Ok(new { userId, email, tenantId = (Guid?)null, role = (string?)null });
     }
 
     // POST /api/auth/ensure-tenant

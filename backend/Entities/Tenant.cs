@@ -21,5 +21,15 @@ public class Tenant : BaseEntity
     [Pii]
     public string? Tin { get; set; }
 
+    public string? Address { get; set; }
+
+    public string? Phone { get; set; }
+
+    /// <summary>Business contact email (separate from the owner's auth email).</summary>
+    public string? ContactEmail { get; set; }
+
+    /// <summary>Public URL of the business logo stored in Supabase Storage.</summary>
+    public string? LogoUrl { get; set; }
+
     public ICollection<TenantInvite> Invites { get; set; } = [];
 }

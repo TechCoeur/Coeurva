@@ -1,6 +1,6 @@
 namespace Coeurva.Api.Entities;
 
-public class JournalEntry : TenantedEntity
+public class JournalEntry : SoftDeletableEntity
 {
     public string EntryNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }

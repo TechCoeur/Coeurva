@@ -59,6 +59,7 @@ if (!string.IsNullOrWhiteSpace(sentryDsn))
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 {
@@ -86,6 +87,10 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();
 builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
+builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+builder.Services.AddScoped<IChartOfAccountRepository, ChartOfAccountRepository>();
+builder.Services.AddScoped<IExpenseRecordRepository, ExpenseRecordRepository>();
+builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
@@ -140,6 +145,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = "authenticated",
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnForbidden = ctx =>
+            {
+                ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                ctx.Response.ContentType = "application/problem+json";
+                var body = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    type   = "https://tools.ietf.org/html/rfc7807",
+                    title  = "Forbidden",
+                    status = 403,
+                    detail = "Insufficient permissions"
+                });
+                return ctx.Response.WriteAsync(body);
+            }
         };
     });
 

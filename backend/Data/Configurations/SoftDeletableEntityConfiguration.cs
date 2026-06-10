@@ -14,5 +14,8 @@ public abstract class SoftDeletableEntityConfiguration<T> : IEntityTypeConfigura
         builder.Property(e => e.IsDeleted)
                .HasColumnName("is_deleted")
                .HasDefaultValue(false);
+
+        builder.Property(e => e.DeletedAt)
+               .HasColumnName("deleted_at");
     }
 }

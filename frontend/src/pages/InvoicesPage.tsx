@@ -1,4 +1,5 @@
 import { AppShell } from '../components/layout/AppShell'
+import { usePermissions } from '../hooks/usePermissions'
 
 const invoices = [
   { id: 'INV-2026-043', client: 'Lim Enterprises', issued: 'Jun 8, 2026', due: 'Jun 22, 2026', amount: '₱15,800', status: 'paid' },
@@ -16,6 +17,8 @@ function StatusTag({ status }: { status: string }) {
 }
 
 export function InvoicesPage() {
+  const { can } = usePermissions()
+
   return (
     <AppShell title="Invoices" subtitle="All invoices · June 2026">
 
@@ -24,10 +27,12 @@ export function InvoicesPage() {
           <div className="page-title">Invoices</div>
           <div className="page-subtitle">35 total · 4 pending · 3 overdue</div>
         </div>
-        <button className="btn btn-primary btn-sm">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          New invoice
-        </button>
+        {can('create:invoice') && (
+          <button className="btn btn-primary btn-sm">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New invoice
+          </button>
+        )}
       </div>
 
       <div className="metrics-grid cols-3">
