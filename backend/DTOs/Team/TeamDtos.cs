@@ -21,3 +21,11 @@ public record AcceptInvitationRequest(
     Guid Token,
     string Password,
     string? FullName);
+
+public record TeamMemberResponse(
+    Guid UserId,
+    string Email,
+    string FullName,
+    string? AvatarUrl,
+    string Role,
+    DateTime JoinedAt);

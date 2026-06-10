@@ -21,6 +21,7 @@ public class TeamController(
     ITenantContext tenantContext,
     IEmailService emailService,
     IConfiguration configuration,
+    HttpClient httpClient,
     ILogger<TeamController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -28,6 +29,112 @@ public class TeamController(
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
+
+    // GET /api/team/members
+    [HttpGet("members")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> ListMembers(CancellationToken ct)
+    {
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var members = await db.TenantUsers
+            .Where(tu => tu.TenantId == tenant.Id)
+            .Include(tu => tu.User)
+            .OrderBy(tu => tu.CreatedAt)
+            .Select(tu => new TeamMemberResponse(
+                tu.UserId,
+                tu.User.Email,
+                tu.User.FullName,
+                tu.User.AvatarUrl,
+                tu.Role.ToString().ToLowerInvariant(),
+                tu.CreatedAt))
+            .ToListAsync(ct);
+
+        return Ok(members);
+    }
+
+    // DELETE /api/team/members/{userId}
+    [HttpDelete("members/{userId:guid}")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> RemoveMember(Guid userId, CancellationToken ct)
+    {
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var member = await db.TenantUsers
+            .Include(tu => tu.User)
+            .FirstOrDefaultAsync(tu => tu.TenantId == tenant.Id && tu.UserId == userId, ct);
+
+        if (member is null) return NotFound(new { error = "Member not found." });
+
+        // Prevent removing the sole Owner
+        if (member.Role == Role.Owner)
+        {
+            var ownerCount = await db.TenantUsers
+                .CountAsync(tu => tu.TenantId == tenant.Id && tu.Role == Role.Owner, ct);
+
+            if (ownerCount <= 1)
+                return BadRequest(new { error = "Cannot remove the sole Owner. Transfer ownership first." });
+        }
+
+        var memberEmail = member.User.Email;
+        var memberName  = member.User.FullName;
+
+        db.TenantUsers.Remove(member);
+        await db.SaveChangesAsync(ct);
+
+        // Also remove from user_roles (legacy join table)
+        var legacyRole = await db.UserRoles
+            .FirstOrDefaultAsync(r => r.UserId == userId && r.TenantId == tenant.Id, ct);
+        if (legacyRole is not null)
+        {
+            db.UserRoles.Remove(legacyRole);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Revoke Supabase sessions
+        var supabaseUrl     = configuration["SUPABASE_URL"];
+        var serviceRoleKey  = configuration["SUPABASE_SERVICE_ROLE_KEY"];
+
+        if (!string.IsNullOrEmpty(supabaseUrl) && !string.IsNullOrEmpty(serviceRoleKey))
+        {
+            try
+            {
+                using var logoutReq = new HttpRequestMessage(
+                    HttpMethod.Post,
+                    $"{supabaseUrl}/auth/v1/admin/users/{userId}/logout");
+                logoutReq.Headers.Add("apikey", serviceRoleKey);
+                logoutReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+                logoutReq.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+                await httpClient.SendAsync(logoutReq, ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to revoke sessions for removed member {UserId}", userId);
+            }
+        }
+
+        // Send access revocation email
+        try
+        {
+            await emailService.SendAsync(new EmailMessage(
+                To:       memberEmail,
+                Subject:  $"Your access to {tenant.Name} on Coeurva has been removed",
+                HtmlBody: BuildRemovalEmail(tenant.Name, memberName)
+            ), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Member removed but revocation email failed for {Email}", memberEmail);
+        }
+
+        logger.LogInformation(
+            "Member {UserId} removed from tenant {TenantId}", userId, tenant.Id);
+
+        return NoContent();
+    }
 
     // POST /api/team/invitations
     [HttpPost("invitations")]
@@ -130,6 +237,19 @@ public class TeamController(
     private static InvitationResponse ToResponse(TenantInvite i) => new(
         i.Id, i.TenantId, i.Email, i.Role.ToString().ToLowerInvariant(),
         i.Status, i.InvitedBy, i.ExpiresAt, i.CreatedAt);
+
+    private static string BuildRemovalEmail(string tenantName, string memberName) => $"""
+        <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 16px">
+          <h2 style="color:#14408C;margin-bottom:8px">Access removed</h2>
+          <p style="color:#555;margin-bottom:24px">
+            Hi {memberName}, your access to <strong>{tenantName}</strong> on Coeurva has been removed.
+            If you believe this was a mistake, please contact the account owner.
+          </p>
+          <p style="color:#888;font-size:12px;margin-top:24px">
+            You can no longer log in to this workspace. Your personal data has been retained per our privacy policy.
+          </p>
+        </div>
+        """;
 
     private static string BuildInviteEmail(string tenantName, string role, string acceptLink) => $"""
         <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px 16px">

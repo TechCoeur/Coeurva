@@ -15,11 +15,13 @@
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
     "@supabase/supabase-js": "^2.108.0",
+    "@tippyjs/react": "^4.2.6",
     "axios": "^1.17.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
     "react-hook-form": "^7.56.4",
     "react-router-dom": "^7.17.0",
+    "tippy.js": "^6.3.7",
     "zod": "^3.25.67",
     "zustand": "^5.0.14"
   },

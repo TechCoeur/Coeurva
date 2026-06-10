@@ -96,8 +96,9 @@ builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
 
-// JoinController needs an HttpClient for Supabase admin + GoTrue calls
+// JoinController and TeamController need an HttpClient for Supabase admin API calls
 builder.Services.AddHttpClient<JoinController>();
+builder.Services.AddHttpClient<TeamController>();
 
 // OAuth tenant service — resolves or creates the tenant for OAuth sign-ins
 builder.Services.AddScoped<IOAuthTenantService, OAuthTenantService>();

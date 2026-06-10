@@ -87,12 +87,12 @@ export function ProfileSettingsPage() {
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         const first = Object.values(body.errors ?? {})[0] as string[] | undefined
-        toast(first?.[0] ?? 'Failed to save profile.', 'error')
+        toast.error(first?.[0] ?? 'Failed to save profile.')
         return
       }
 
       setTenant({ ...tenant, name: values.businessName, defaultCurrency: values.defaultCurrency })
-      toast('Profile saved.', 'success')
+      toast.success('Profile saved.')
     } finally {
       setSaving(false)
     }
@@ -100,11 +100,11 @@ export function ProfileSettingsPage() {
 
   const uploadLogo = useCallback(async (file: File) => {
     if (!file.type.match(/^image\/(jpeg|png)$/)) {
-      toast('Logo must be a JPEG or PNG image.', 'error')
+      toast.error('Logo must be a JPEG or PNG image.')
       return
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast('Logo must be under 2MB.', 'error')
+      toast.error('Logo must be under 2MB.')
       return
     }
 
@@ -130,7 +130,7 @@ export function ProfileSettingsPage() {
 
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
-        toast(body.error ?? 'Logo upload failed.', 'error')
+        toast.error(body.error ?? 'Logo upload failed.')
         setLogoPreview(tenant.logoUrl ?? null)
         return
       }
@@ -138,7 +138,7 @@ export function ProfileSettingsPage() {
       const { logoUrl } = await res.json()
       setLogoPreview(logoUrl)
       setTenant({ ...tenant, logoUrl })
-      toast('Logo updated.', 'success')
+      toast.success('Logo updated.')
     } finally {
       setUploadingLogo(false)
     }

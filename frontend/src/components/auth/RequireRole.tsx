@@ -16,7 +16,7 @@ interface RequireRoleProps {
 export function RequireRole({ action, children, roles, message }: RequireRoleProps) {
   const { can, role } = usePermissions()
   const { loading } = useAuth()
-  const showToast = useToast()
+  const toast = useToast()
 
   const allowed = loading
     ? null // still resolving
@@ -26,9 +26,9 @@ export function RequireRole({ action, children, roles, message }: RequireRolePro
 
   useEffect(() => {
     if (allowed === false) {
-      showToast(message ?? "You don't have permission to access that page.", 'error')
+      toast.error(message ?? "You don't have permission to access that page.")
     }
-  }, [allowed, message, showToast])
+  }, [allowed, message])
 
   if (loading || allowed === null) return null
   if (!allowed) return <Navigate to="/dashboard" replace />
