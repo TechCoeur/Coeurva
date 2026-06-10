@@ -80,6 +80,9 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
 
+// OAuth tenant service — resolves or creates the tenant for OAuth sign-ins
+builder.Services.AddScoped<IOAuthTenantService, OAuthTenantService>();
+
 // Storage service — uses HttpClient to call Supabase Storage
 builder.Services.AddHttpClient<IStorageService, StorageService>();
 

@@ -1,7 +1,5 @@
 using Coeurva.Api.DTOs.Auth;
-using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
-using Dapper;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,15 +11,13 @@ namespace Coeurva.Api.Controllers;
 public class AuthController(
     IAuthService authService,
     IValidator<RegisterRequest> registerValidator,
-    DapperContext dapperContext,
-    ILogger<AuthController> logger) : ControllerBase
+    IOAuthTenantService oauthTenantService) : ControllerBase
 {
     // POST /api/auth/register
     [HttpPost("register")]
     [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request)
     {
-        // FluentValidation — return 422 with field-level errors on failure
         var validation = await registerValidator.ValidateAsync(request);
         if (!validation.IsValid)
         {
@@ -97,52 +93,7 @@ public class AuthController(
         if (!Guid.TryParse(userIdStr, out var userId))
             return Unauthorized();
 
-        using var conn = dapperContext.CreateConnection();
-
-        var existingTenantId = await conn.ExecuteScalarAsync<Guid?>(
-            "SELECT id FROM tenants WHERE owner_id = @OwnerId LIMIT 1",
-            new { OwnerId = userId });
-
-        if (existingTenantId.HasValue)
-            return Ok(new EnsureTenantResponse(IsNew: false, TenantId: existingTenantId.Value));
-
-        var tenantId = Guid.NewGuid();
-        var slug     = GenerateSlug(name, tenantId);
-        var now      = DateTime.UtcNow;
-
-        await conn.ExecuteAsync("""
-            INSERT INTO tenants (id, name, slug, owner_id, default_currency, is_active, created_at, updated_at)
-            VALUES (@Id, @Name, @Slug, @OwnerId, @DefaultCurrency, TRUE, @CreatedAt, @UpdatedAt)
-            """,
-            new
-            {
-                Id              = tenantId,
-                Name            = name,
-                Slug            = slug,
-                OwnerId         = userId,
-                DefaultCurrency = "PHP",
-                CreatedAt       = now,
-                UpdatedAt       = now,
-            });
-
-        logger.LogInformation(
-            "Tenant {TenantId} created via OAuth for owner {OwnerId} ({Email})",
-            tenantId, userId, email);
-
-        return Ok(new EnsureTenantResponse(IsNew: true, TenantId: tenantId));
-    }
-
-    private static string GenerateSlug(string name, Guid tenantId)
-    {
-        var base64 = Convert.ToBase64String(tenantId.ToByteArray())
-            .Replace("/", "").Replace("+", "").Replace("=", "");
-
-        var slug = name.ToLowerInvariant();
-        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\s-]", "");
-        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"\s+", "-");
-        slug = slug.Trim('-');
-        if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
-
-        return $"{slug}-{base64[..6]}";
+        var (isNew, tenantId) = await oauthTenantService.EnsureTenantAsync(userId, name);
+        return Ok(new EnsureTenantResponse(IsNew: isNew, TenantId: tenantId));
     }
 }

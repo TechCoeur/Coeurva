@@ -1,0 +1,60 @@
+using System.Text.RegularExpressions;
+using Coeurva.Api.Data;
+using Coeurva.Api.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace Coeurva.Api.Services;
+
+public class OAuthTenantService(AppDbContext db, ILogger<OAuthTenantService> logger) : IOAuthTenantService
+{
+    public async Task<(bool IsNew, Guid TenantId)> EnsureTenantAsync(Guid ownerId, string displayName)
+    {
+        var existingId = await db.Tenants
+            .AsNoTracking()
+            .Where(t => t.OwnerId == ownerId)
+            .Select(t => (Guid?)t.Id)
+            .FirstOrDefaultAsync();
+
+        if (existingId.HasValue)
+            return (IsNew: false, TenantId: existingId.Value);
+
+        var tenantId = Guid.NewGuid();
+        var slug     = GenerateSlug(displayName, tenantId);
+
+        db.Tenants.Add(new Tenant
+        {
+            Id              = tenantId,
+            Name            = displayName,
+            Slug            = slug,
+            OwnerId         = ownerId,
+            DefaultCurrency = "PHP",
+            IsActive        = true,
+        });
+
+        await db.SaveChangesAsync();
+
+        logger.LogInformation(
+            "Tenant {TenantId} created via OAuth for owner {OwnerId}", tenantId, ownerId);
+
+        return (IsNew: true, TenantId: tenantId);
+    }
+
+    /// <summary>
+    /// Generates a URL-safe slug from a display name, suffixed with the first 6 chars
+    /// of a base-64-encoded tenant ID to guarantee DB uniqueness.
+    /// </summary>
+    public static string GenerateSlug(string name, Guid tenantId)
+    {
+        var suffix = Convert.ToBase64String(tenantId.ToByteArray())
+            .Replace("/", "").Replace("+", "").Replace("=", "")[..6];
+
+        var slug = name.ToLowerInvariant();
+        slug = Regex.Replace(slug, @"[^a-z0-9\s-]", "");
+        slug = Regex.Replace(slug, @"\s+", "-");
+        slug = slug.Trim('-');
+        if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
+        if (slug.Length == 0) slug = "business";
+
+        return $"{slug}-{suffix}";
+    }
+}

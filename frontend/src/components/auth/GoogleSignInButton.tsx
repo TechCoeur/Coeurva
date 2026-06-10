@@ -25,7 +25,7 @@ export function GoogleSignInButton({ redirectTo }: Props) {
     })
 
     if (error) {
-      setError(error.message)
+      setError('Google sign-in failed. Please try again.')
       setLoading(false)
     }
     // On success the browser redirects — no need to setLoading(false)
