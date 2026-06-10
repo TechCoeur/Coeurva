@@ -6,7 +6,8 @@ public enum AuditAction
 {
     Created,
     Updated,
-    Deleted
+    Deleted,
+    SoftDeleted
 }
 
 public interface IAuditService
