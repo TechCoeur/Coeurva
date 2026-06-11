@@ -157,6 +157,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             OnForbidden = ctx =>
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+
+                // Admin routes get a distinct error shape so clients can distinguish
+                // "not an admin" from a generic tenant permission failure.
+                if (ctx.Request.Path.StartsWithSegments("/api/admin"))
+                {
+                    ctx.Response.ContentType = "application/json";
+                    var adminBody = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        error  = "Forbidden",
+                        detail = "Admin access required"
+                    });
+                    return ctx.Response.WriteAsync(adminBody);
+                }
+
                 ctx.Response.ContentType = "application/problem+json";
                 var body = System.Text.Json.JsonSerializer.Serialize(new
                 {
@@ -177,9 +191,11 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.StaffOrAbove,    p => p.AddRequirements(new RoleRequirement(Role.Staff)));
     options.AddPolicy(Policies.ViewerOrAbove,   p => p.AddRequirements(new RoleRequirement(Role.Viewer)));
     options.AddPolicy(Policies.FinanceAccess,   p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
+    options.AddPolicy(Policies.AdminOnly,       p => p.AddRequirements(new AdminRequirement()));
 });
 
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, AdminRequirementHandler>();
 
 // Hangfire — background jobs backed by the existing Supabase PostgreSQL
 builder.Services.AddHangfire(config => config

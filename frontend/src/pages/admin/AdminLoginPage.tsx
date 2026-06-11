@@ -1,0 +1,95 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { supabase } from '../../lib/supabase'
+
+function hasAdminClaim(accessToken: string): boolean {
+  try {
+    const payload = JSON.parse(atob(accessToken.split('.')[1]))
+    return payload?.app_metadata?.techcoeur_admin === true
+  } catch {
+    return false
+  }
+}
+
+export function AdminLoginPage() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setLoading(true)
+
+    try {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+
+      if (signInError || !data.session) {
+        setError(signInError?.message ?? 'Sign in failed')
+        return
+      }
+
+      if (!hasAdminClaim(data.session.access_token)) {
+        await supabase.auth.signOut()
+        setError('Access denied — not authorised for Support Portal')
+        return
+      }
+
+      navigate('/admin/dashboard', { replace: true })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="admin-login-wrap">
+      <div className="admin-login-brand">
+        <img src="/logo-mark.svg" alt="TechCoeur" />
+        <p className="admin-login-brand-name">TechCoeur</p>
+        <p className="admin-login-brand-sub">Support Portal</p>
+      </div>
+
+      <div className="auth-card" style={{ maxWidth: 400 }}>
+        <div className="auth-card-title">Sign in to Support Portal</div>
+
+        <form onSubmit={handleSubmit} style={{ marginTop: '24px' }}>
+          <div className="form-group">
+            <label className="form-label" htmlFor="admin-email">Email</label>
+            <input
+              id="admin-email"
+              type="email"
+              required
+              autoFocus
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              className="form-input"
+              placeholder="agent@techcoeur.com"
+            />
+          </div>
+
+          <div className="form-group">
+            <label className="form-label" htmlFor="admin-password">Password</label>
+            <input
+              id="admin-password"
+              type="password"
+              required
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              className="form-input"
+            />
+          </div>
+
+          {error && <div className="auth-error">{error}</div>}
+
+          <button type="submit" disabled={loading} className="admin-submit">
+            {loading ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+      </div>
+
+      <p className="admin-login-footer">TechCoeur internal use only</p>
+    </div>
+  )
+}

@@ -1,4 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AdminAuthProvider } from './contexts/AdminAuthContext'
+import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
+import { AdminLayout } from './layouts/AdminLayout'
+import { AdminLoginPage } from './pages/admin/AdminLoginPage'
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
+import { TenantsPage } from './pages/admin/TenantsPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -26,6 +32,38 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {/* ── Admin portal ─────────────────────────────────────────────── */}
+        <Route
+          path="/admin"
+          element={
+            <AdminAuthProvider>
+              <AdminAuthGuard>
+                <AdminLayout />
+              </AdminAuthGuard>
+            </AdminAuthProvider>
+          }
+        >
+          <Route index element={<Navigate to="/admin/dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboardPage />} />
+          {/* Remaining admin pages are stubs — routes reserved for future pages */}
+          <Route path="infrastructure" element={<AdminDashboardPage />} />
+          <Route path="tenants" element={<TenantsPage />} />
+          <Route path="tenants/:tenantId" element={<AdminDashboardPage />} />
+          <Route path="errors" element={<AdminDashboardPage />} />
+          <Route path="activity" element={<AdminDashboardPage />} />
+          <Route path="users" element={<AdminDashboardPage />} />
+        </Route>
+
+        <Route
+          path="/admin/login"
+          element={
+            <AdminAuthProvider>
+              <AdminLoginPage />
+            </AdminAuthProvider>
+          }
+        />
+
+        {/* ── Tenant app ───────────────────────────────────────────────── */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/verify-email" element={<VerifyEmailPage />} />
