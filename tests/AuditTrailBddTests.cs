@@ -235,7 +235,7 @@ public class AuditTrailBddTests
     }
 
     [Fact]
-    public async Task Scenario1_TenantId_IsPopulatedByAuditService_FromTenantContext()
+    public void Scenario1_TenantId_IsPopulatedByAuditService_FromTenantContext()
     {
         // The AuditService reads tenant_id from ITenantContext (not from the AuditEntry),
         // so the controller does not need to pass it.  Verify the context is wired.

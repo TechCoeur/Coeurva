@@ -71,8 +71,11 @@ public class ChainHashBddTests
         var hash1 = _svc.ComputeHash(id1, "INV-0001", 500m, now, ChainHashService.Genesis);
         var hash2 = _svc.ComputeHash(id2, "INV-0002", 600m, now.AddSeconds(1), hash1);
 
-        // When: an attacker modifies hash1 in the database directly (flip first two hex chars)
-        var tamperedHash1 = "00" + hash1[2..];
+        // When: an attacker modifies hash1 in the database directly
+        // Flip the last hex char (0–9 → 'f', a–f → '0') — guaranteed to differ from the original.
+        var lastChar      = hash1[^1];
+        var flipped       = (lastChar >= '0' && lastChar <= '9') ? 'f' : '0';
+        var tamperedHash1 = hash1[..^1] + flipped;
 
         // Then: recomputing hash2 using the tampered hash1 yields a different value — break is detected
         var recomputed2WithTamper = _svc.ComputeHash(id2, "INV-0002", 600m, now.AddSeconds(1), tamperedHash1);
