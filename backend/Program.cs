@@ -176,6 +176,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.AccountantOrAbove, p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
     options.AddPolicy(Policies.StaffOrAbove,    p => p.AddRequirements(new RoleRequirement(Role.Staff)));
     options.AddPolicy(Policies.ViewerOrAbove,   p => p.AddRequirements(new RoleRequirement(Role.Viewer)));
+    options.AddPolicy(Policies.FinanceAccess,   p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
 });
 
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();

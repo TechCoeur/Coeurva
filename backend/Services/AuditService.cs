@@ -2,11 +2,14 @@ using System.Security.Claims;
 using System.Text.Json;
 using Coeurva.Api.Data;
 using Coeurva.Api.Entities;
+using Coeurva.Api.Infrastructure;
+using Dapper;
 using Microsoft.EntityFrameworkCore;
 
 namespace Coeurva.Api.Services;
 
 public class AuditService(
+    DapperContext dapperContext,
     AppDbContext db,
     ITenantContext tenantContext,
     IHttpContextAccessor httpContextAccessor,
@@ -19,52 +22,53 @@ public class AuditService(
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
-    public async Task LogAsync(
-        AuditAction action,
-        string entityName,
-        string entityId,
-        object? oldValues = null,
-        object? newValues = null,
-        CancellationToken cancellationToken = default)
+    public async Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default)
     {
         try
         {
             var userId = GetCurrentUserId();
             var ipAddress = GetClientIpAddress();
 
-            var entry = new AuditLog
-            {
-                TenantId   = tenantContext.TenantId,
-                UserId     = userId,
-                Action     = action.ToString(),
-                EntityName = entityName,
-                EntityId   = entityId,
-                OldValues  = oldValues is null ? null : JsonSerializer.Serialize(oldValues, JsonOptions),
-                NewValues  = newValues is null ? null : JsonSerializer.Serialize(newValues, JsonOptions),
-                IpAddress  = ipAddress,
-                CreatedAt  = DateTime.UtcNow
-            };
+            using var conn = dapperContext.CreateConnection();
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO audit_logs
+                    (id, tenant_id, sub_account_id, user_id, action, entity_type, entity_id,
+                     before_snapshot, after_snapshot, ip_address, created_at)
+                VALUES
+                    (@Id, @TenantId, @SubAccountId, @UserId, @Action, @EntityType, @EntityId,
+                     @BeforeSnapshot::jsonb, @AfterSnapshot::jsonb, @IpAddress, @CreatedAt)
+                """,
+                new
+                {
+                    Id             = Guid.NewGuid(),
+                    TenantId       = tenantContext.TenantId,
+                    SubAccountId   = tenantContext.ActiveSubAccountId,
+                    UserId         = userId,
+                    entry.Action,
+                    entry.EntityType,
+                    entry.EntityId,
+                    BeforeSnapshot = entry.BeforeSnapshot is null ? null : JsonSerializer.Serialize(entry.BeforeSnapshot, JsonOptions),
+                    AfterSnapshot  = entry.AfterSnapshot is null ? null : JsonSerializer.Serialize(entry.AfterSnapshot, JsonOptions),
+                    IpAddress      = ipAddress,
+                    CreatedAt      = DateTime.UtcNow
+                });
 
-            db.AuditLogs.Add(entry);
-            await db.SaveChangesAsync(cancellationToken);
-
-            logger.LogDebug("Audit: {Action} {EntityName} {EntityId} by {UserId}",
-                action, entityName, entityId, userId);
+            logger.LogDebug("Audit: {Action} {EntityType} {EntityId} by {UserId}",
+                entry.Action, entry.EntityType, entry.EntityId, userId);
         }
         catch (Exception ex)
         {
-            // Audit failures must never break the main operation
-            logger.LogError(ex, "Failed to write audit log for {Action} {EntityName} {EntityId}",
-                action, entityName, entityId);
+            logger.LogError(ex, "Failed to write audit log for {Action} {EntityType} {EntityId}",
+                entry.Action, entry.EntityType, entry.EntityId);
         }
     }
 
     public async Task<(IReadOnlyList<AuditLog> Items, int TotalCount)> GetAsync(
         int page,
         int pageSize,
-        string? entityName = null,
-        string? entityId = null,
-        AuditAction? action = null,
+        Guid? userId = null,
+        string? entityType = null,
         DateTime? from = null,
         DateTime? to = null,
         CancellationToken cancellationToken = default)
@@ -75,14 +79,11 @@ public class AuditService(
             .Where(a => a.TenantId == tenantId)
             .AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(entityName))
-            query = query.Where(a => a.EntityName == entityName);
+        if (userId.HasValue)
+            query = query.Where(a => a.UserId == userId);
 
-        if (!string.IsNullOrWhiteSpace(entityId))
-            query = query.Where(a => a.EntityId == entityId);
-
-        if (action.HasValue)
-            query = query.Where(a => a.Action == action.Value.ToString());
+        if (!string.IsNullOrWhiteSpace(entityType))
+            query = query.Where(a => a.EntityType == entityType);
 
         if (from.HasValue)
             query = query.Where(a => a.CreatedAt >= from.Value);
@@ -101,8 +102,6 @@ public class AuditService(
         return (items, total);
     }
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
-
     private Guid? GetCurrentUserId()
     {
         var sub = httpContextAccessor.HttpContext?.User
@@ -117,7 +116,6 @@ public class AuditService(
         var context = httpContextAccessor.HttpContext;
         if (context is null) return null;
 
-        // Respect X-Forwarded-For when behind Render's proxy
         var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(forwarded))
             return forwarded.Split(',')[0].Trim();

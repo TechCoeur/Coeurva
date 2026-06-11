@@ -31,38 +31,40 @@ namespace Coeurva.Api.Data.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
                         .HasColumnName("action");
+
+                    b.Property<string>("AfterSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_snapshot");
+
+                    b.Property<string>("BeforeSnapshot")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_snapshot");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<string>("EntityId")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
+                    b.Property<Guid>("EntityId")
+                        .HasColumnType("uuid")
                         .HasColumnName("entity_id");
 
-                    b.Property<string>("EntityName")
+                    b.Property<string>("EntityType")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
-                        .HasColumnName("entity_name");
+                        .HasColumnName("entity_type");
 
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
                         .HasColumnType("character varying(45)")
                         .HasColumnName("ip_address");
 
-                    b.Property<string>("NewValues")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("new_values");
-
-                    b.Property<string>("OldValues")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("old_values");
+                    b.Property<Guid?>("SubAccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sub_account_id");
 
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
@@ -78,7 +80,7 @@ namespace Coeurva.Api.Data.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.HasIndex("EntityName", "EntityId");
+                    b.HasIndex("EntityType", "EntityId");
 
                     b.ToTable("audit_logs", (string)null);
                 });

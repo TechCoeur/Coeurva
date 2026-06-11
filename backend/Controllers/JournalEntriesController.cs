@@ -13,6 +13,7 @@ namespace Coeurva.Api.Controllers;
 [Authorize(Policy = Policies.ViewerOrAbove)]
 public class JournalEntriesController(
     IJournalEntryRepository journalEntryRepository,
+    IAuditService auditService,
     ITenantContext tenantContext) : ControllerBase
 {
     [HttpGet]
@@ -38,13 +39,21 @@ public class JournalEntriesController(
 
         var entry = new JournalEntry
         {
-            TenantId = tenantId,
+            TenantId    = tenantId,
             EntryNumber = request.EntryNumber,
-            Amount = request.Amount,
-            EntryDate = request.EntryDate
+            Amount      = request.Amount,
+            EntryDate   = request.EntryDate
         };
 
         var created = await journalEntryRepository.InsertAsync(entry, cancellationToken);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:        "journal_entry.posted",
+            EntityType:    "JournalEntry",
+            EntityId:      created.Id,
+            AfterSnapshot: new { created.EntryNumber, created.Amount, created.EntryDate }
+        ), cancellationToken);
+
         return CreatedAtAction(nameof(GetAll), new { }, created);
     }
 

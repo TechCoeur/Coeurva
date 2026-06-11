@@ -16,6 +16,7 @@ import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
+import { AuditLogPage } from './pages/settings/AuditLog'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 import { RequireRole } from './components/auth/RequireRole'
@@ -87,6 +88,14 @@ export default function App() {
             element={
               <RequireRole action="manage:team" message="You don't have permission to manage the team">
                 <TeamSettingsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/settings/audit-log"
+            element={
+              <RequireRole action="view:audit-log" message="You don't have permission to view the audit log">
+                <AuditLogPage />
               </RequireRole>
             }
           />

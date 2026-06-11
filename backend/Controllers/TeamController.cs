@@ -19,6 +19,7 @@ namespace Coeurva.Api.Controllers;
 public class TeamController(
     AppDbContext db,
     ITenantContext tenantContext,
+    IAuditService auditService,
     IEmailService emailService,
     IConfiguration configuration,
     HttpClient httpClient,
@@ -130,6 +131,13 @@ public class TeamController(
             logger.LogWarning(ex, "Member removed but revocation email failed for {Email}", memberEmail);
         }
 
+        await auditService.LogAsync(new AuditEntry(
+            Action:        "member.removed",
+            EntityType:    "TenantUser",
+            EntityId:      userId,
+            BeforeSnapshot: new { email = memberEmail, member.Role }
+        ), ct);
+
         logger.LogInformation(
             "Member {UserId} removed from tenant {TenantId}", userId, tenant.Id);
 
@@ -190,6 +198,13 @@ public class TeamController(
         {
             logger.LogWarning(ex, "Invitation created but email failed to send for {Email}", invite.Email);
         }
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:        "member.invited",
+            EntityType:    "TenantInvite",
+            EntityId:      invite.Id,
+            AfterSnapshot: new { invite.Email, Role = invite.Role.ToString() }
+        ), ct);
 
         logger.LogInformation(
             "Invitation {InviteId} created for {Email} (role: {Role}) in tenant {TenantId}",

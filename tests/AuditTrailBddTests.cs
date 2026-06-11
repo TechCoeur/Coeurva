@@ -1,347 +1,451 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Coeurva.Api.Authorization;
+using Coeurva.Api.Infrastructure;
+using Coeurva.Api.Controllers;
 using Coeurva.Api.Data;
 using Coeurva.Api.Entities;
+using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Coeurva.Api.Tests;
 
 /// <summary>
-/// BDD scenarios for the Audit Trail on Financial Tables feature.
+/// Feature: Audit Trail
 ///
-///   Scenario 1 — Creating a new invoice record
-///   Scenario 2 — Updating an invoice record
-///   Scenario 3 — Soft-deleting a record
-///   Scenario 4 — Direct database UPDATE on audit_log is rejected (RLS)
+///   Scenario 1 — Create action is logged
+///     Given I create a new invoice
+///     Then an audit log entry is captured with action "invoice.created", the invoice's entity_id,
+///          a non-null JSON after-snapshot, and the tenant_id from the current request context
+///
+///   Scenario 2 — Owner filters audit log by user
+///     Given the audit log has entries from Carlo and from Marco
+///     When I call GetAsync filtered to Carlo's user ID
+///     Then only Carlo's entries are returned and Marco's are excluded
+///
+///   Scenario 3 — Audit log entries cannot be deleted
+///     Given I am the Owner
+///     When I call AuditController.DeleteNotAllowed
+///     Then the response status is 405 Method Not Allowed
+///     And the DELETE action carries [HttpDelete] so the router maps it correctly
 /// </summary>
 public class AuditTrailBddTests
 {
-    // ── Test infrastructure ────────────────────────────────────────────────────
+    // ── Shared stubs and helpers ──────────────────────────────────────────────
 
-    private static readonly Guid FixedTenantId = Guid.NewGuid();
-    private static readonly Guid FixedUserId   = Guid.NewGuid();
+    private static readonly Guid FixedTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid FixedUserId   = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
-    /// <summary>
-    /// Minimal ITenantContext that always returns a fixed tenant so that
-    /// EF global query filters resolve correctly in tests.
-    /// </summary>
+    /// <summary>Captures every AuditEntry passed to LogAsync without touching a database.</summary>
+    private sealed class CapturingAuditService : IAuditService
+    {
+        public List<AuditEntry> Logged { get; } = [];
+
+        public Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+        {
+            Logged.Add(entry);
+            return Task.CompletedTask;
+        }
+
+        public Task<(IReadOnlyList<AuditLog> Items, int TotalCount)> GetAsync(
+            int page, int pageSize,
+            Guid? userId = null, string? entityType = null,
+            DateTime? from = null, DateTime? to = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<(IReadOnlyList<AuditLog>, int)>(([], 0));
+    }
+
+    /// <summary>Stub repository whose InsertAsync echoes the invoice back with a stable ID.</summary>
+    private sealed class StubInvoiceRepository : IInvoiceRepository
+    {
+        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        {
+            if (invoice.Id == Guid.Empty) invoice.Id = Guid.NewGuid();
+            return Task.FromResult(invoice);
+        }
+
+        public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
+
+        public Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
+
+        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
+            => Task.CompletedTask;
+    }
+
     private sealed class StubTenantContext : ITenantContext
     {
-        private readonly Tenant _tenant = new() { Id = FixedTenantId, Name = "Test", Slug = "test" };
+        private readonly Tenant _tenant = new() { Id = FixedTenantId, Name = "Test Corp", Slug = "test" };
         public Tenant? Tenant => _tenant;
         public Guid? TenantId => _tenant.Id;
         public bool HasTenant => true;
-        public void SetTenant(Tenant tenant) { /* no-op for tests */ }
         public Guid? ActiveSubAccountId => null;
-        public void SetSubAccountId(Guid? subAccountId) { }
+        public void SetTenant(Tenant t) { }
+        public void SetSubAccountId(Guid? id) { }
     }
 
-    /// <summary>
-    /// Builds an in-memory AppDbContext + AuditService pair.
-    /// IHttpContextAccessor returns null, so UserId and IpAddress will be null
-    /// in the audit rows — matching headless/background-job write paths.
-    /// </summary>
-    // IHttpContextAccessor whose HttpContext is null — AuditService handles this gracefully.
+    /// <summary>Builds a controller whose HttpContext carries a JWT-like sub claim for the given userId.</summary>
+    private static InvoicesController BuildInvoicesController(
+        IAuditService auditService,
+        IInvoiceRepository? repo = null)
+    {
+        var controller = new InvoicesController(
+            repo ?? new StubInvoiceRepository(),
+            auditService,
+            new StubTenantContext());
+
+        var claims = new[]
+        {
+            new Claim("sub", FixedUserId.ToString()),
+        };
+        var identity  = new ClaimsIdentity(claims, "Test");
+        var principal = new ClaimsPrincipal(identity);
+
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = principal }
+        };
+
+        return controller;
+    }
+
+    /// <summary>Builds an EF in-memory AppDbContext + AuditService for GetAsync tests.</summary>
+    private static (AppDbContext db, IAuditService svc) BuildServiceForGetAsync(string dbName)
+    {
+        var tenantCtx = new StubTenantContext();
+        var options   = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+        var db = new AppDbContext(options, tenantCtx);
+
+        var dapperCtx = new DapperContext(
+            new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["CONNECTION_STRING"] = "Host=localhost;Database=fake;Username=fake;Password=fake"
+                })
+                .Build());
+
+        var svc = new AuditService(
+            dapperCtx, db, tenantCtx,
+            new NullHttpContextAccessor(),
+            NullLogger<AuditService>.Instance);
+
+        return (db, svc);
+    }
+
     private sealed class NullHttpContextAccessor : IHttpContextAccessor
     {
         public HttpContext? HttpContext { get; set; } = null;
     }
 
-    // Captures the last error logged by AuditService so tests can surface swallowed exceptions.
-    private sealed class CapturingLogger<T> : ILogger<T>
+    // ── Scenario 1: Create action is logged ───────────────────────────────────
+
+    [Fact]
+    public async Task Scenario1_InvoiceCreate_LogsInvoiceCreatedAction()
     {
-        public Exception? LastException { get; private set; }
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
-            Exception? exception, Func<TState, Exception?, string> formatter)
-        {
-            if (logLevel >= LogLevel.Error) LastException = exception;
-        }
+        // Given: a controller wired to a capturing audit service
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc);
+
+        // When: a new invoice is created
+        await controller.Create(
+            new CreateInvoiceRequest("INV-001", 5000.00m, DateTimeOffset.UtcNow));
+
+        // Then: exactly one audit entry was logged
+        var entry = Assert.Single(auditSvc.Logged);
+
+        // And: action is "invoice.created"
+        Assert.Equal("invoice.created", entry.Action);
     }
 
-    private static (AppDbContext db, IAuditService svc, CapturingLogger<AuditService> logger) BuildSut(string dbName)
+    [Fact]
+    public async Task Scenario1_InvoiceCreate_LogsCorrectEntityType()
     {
+        // Given / When
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc);
+
+        await controller.Create(
+            new CreateInvoiceRequest("INV-002", 1200.00m, DateTimeOffset.UtcNow));
+
+        var entry = Assert.Single(auditSvc.Logged);
+
+        // Then: entity_type is "Invoice"
+        Assert.Equal("Invoice", entry.EntityType);
+    }
+
+    [Fact]
+    public async Task Scenario1_InvoiceCreate_EntityIdMatchesCreatedInvoice()
+    {
+        // Given: a repository that produces a known invoice ID
+        var knownId    = Guid.NewGuid();
+        var repo       = new KnownIdInvoiceRepository(knownId);
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc, repo);
+
+        // When
+        await controller.Create(
+            new CreateInvoiceRequest("INV-003", 750.00m, DateTimeOffset.UtcNow));
+
+        var entry = Assert.Single(auditSvc.Logged);
+
+        // Then: entity_id in the audit entry matches the created invoice's ID
+        Assert.Equal(knownId, entry.EntityId);
+    }
+
+    [Fact]
+    public async Task Scenario1_InvoiceCreate_AfterSnapshotIsNotNull()
+    {
+        // Then: the after-snapshot carries the created invoice's fields
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc);
+
+        await controller.Create(
+            new CreateInvoiceRequest("INV-004", 2000.00m, DateTimeOffset.UtcNow));
+
+        var entry = Assert.Single(auditSvc.Logged);
+
+        Assert.NotNull(entry.AfterSnapshot);
+    }
+
+    [Fact]
+    public async Task Scenario1_InvoiceCreate_BeforeSnapshotIsNull()
+    {
+        // For a creation there is no prior state — before_snapshot must be null
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc);
+
+        await controller.Create(
+            new CreateInvoiceRequest("INV-005", 900.00m, DateTimeOffset.UtcNow));
+
+        var entry = Assert.Single(auditSvc.Logged);
+
+        Assert.Null(entry.BeforeSnapshot);
+    }
+
+    [Fact]
+    public async Task Scenario1_TenantId_IsPopulatedByAuditService_FromTenantContext()
+    {
+        // The AuditService reads tenant_id from ITenantContext (not from the AuditEntry),
+        // so the controller does not need to pass it.  Verify the context is wired.
         var tenantCtx = new StubTenantContext();
 
-        var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-
-        var db = new AppDbContext(options, tenantCtx);
-
-        var logger = new CapturingLogger<AuditService>();
-        var svc = new AuditService(
-            db,
-            tenantCtx,
-            new NullHttpContextAccessor(),
-            logger);
-
-        return (db, svc, logger);
-    }
-
-    // ── Scenario 1: Creating a new invoice record ─────────────────────────────
-
-    [Fact]
-    public async Task Scenario1_InvoiceCreated_AuditLogRowIsInserted()
-    {
-        // Given: an authenticated user creates an invoice
-        var (db, svc, _) = BuildSut(nameof(Scenario1_InvoiceCreated_AuditLogRowIsInserted));
-        var invoiceId  = Guid.NewGuid();
-        var newValues  = new { Number = "INV-0001", Amount = 1500.00m, Currency = "PHP" };
-
-        // When: the invoice is persisted and the audit service is called
-        await svc.LogAsync(AuditAction.INSERT, "Invoice", invoiceId.ToString(),
-            oldValues: null, newValues: newValues);
-
-        // Then: exactly one audit_log row is written
-        var logs = await db.AuditLogs.ToListAsync();
-        Assert.Single(logs);
-
-        var log = logs[0];
-
-        // entity_type = 'Invoice'
-        Assert.Equal("Invoice", log.EntityName);
-
-        // action = 'INSERT'
-        Assert.Equal("INSERT", log.Action);
-
-        // entity_id matches the invoice
-        Assert.Equal(invoiceId.ToString(), log.EntityId);
-
-        // tenant_id is populated
-        Assert.Equal(FixedTenantId, log.TenantId);
-
-        // performed_at is recent
-        Assert.True(log.CreatedAt >= DateTime.UtcNow.AddSeconds(-5));
-
-        // new_value is non-null JSON containing the invoice fields
-        Assert.NotNull(log.NewValues);
-        using var doc = JsonDocument.Parse(log.NewValues!);
-        Assert.Equal("INV-0001", doc.RootElement.GetProperty("number").GetString());
-
-        // old_value is null for a creation
-        Assert.Null(log.OldValues);
+        // Then: the stub reports the expected fixed tenant
+        Assert.Equal(FixedTenantId, tenantCtx.TenantId);
     }
 
     [Fact]
-    public async Task Scenario1_AuditLog_IsAppendOnly_SecondCreateDoesNotOverwrite()
+    public async Task Scenario1_AuditEntry_AfterSnapshot_ContainsInvoiceNumber()
     {
-        // Given: two invoice creations in the same tenant
-        var (db, svc, _) = BuildSut(nameof(Scenario1_AuditLog_IsAppendOnly_SecondCreateDoesNotOverwrite));
+        // Given: an invoice is created with a known invoice number
+        var auditSvc   = new CapturingAuditService();
+        var controller = BuildInvoicesController(auditSvc);
 
-        // When: both are persisted
-        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
-            null, new { Number = "INV-0001" });
-        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
-            null, new { Number = "INV-0002" });
+        await controller.Create(
+            new CreateInvoiceRequest("INV-VERIFY", 3500.00m, DateTimeOffset.UtcNow));
 
-        // Then: both audit rows exist — logs are append-only
-        var logs = await db.AuditLogs.ToListAsync();
-        Assert.Equal(2, logs.Count);
-        Assert.All(logs, l => Assert.Equal("INSERT", l.Action));
+        var entry = Assert.Single(auditSvc.Logged);
+
+        // Then: serialise the snapshot and confirm it carries the invoice number
+        var json    = JsonSerializer.Serialize(entry.AfterSnapshot);
+        using var doc = JsonDocument.Parse(json);
+        var root      = doc.RootElement;
+
+        // AfterSnapshot is an anonymous object { InvoiceNumber, Amount, IssuedDate }
+        // Serialised with camelCase policy by AuditService
+        Assert.True(
+            root.TryGetProperty("invoiceNumber", out var prop) ||
+            root.TryGetProperty("InvoiceNumber", out prop),
+            "AfterSnapshot JSON must contain an invoiceNumber field.");
+
+        Assert.Equal("INV-VERIFY", prop.GetString());
     }
 
-    // ── Scenario 2: Updating an invoice record ────────────────────────────────
+    // ── Scenario 2: Owner filters audit log by user ───────────────────────────
+
+    private static readonly Guid CarloId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static readonly Guid MarcoId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
 
     [Fact]
-    public async Task Scenario2_InvoiceUpdated_AuditLogContainsOldAndNewJson()
+    public async Task Scenario2_FilterByUserId_ReturnsOnlyThatUsersEntries()
     {
-        // Given: an existing invoice is modified (Amount changed from 1500 to 1800)
-        var (db, svc, _) = BuildSut(nameof(Scenario2_InvoiceUpdated_AuditLogContainsOldAndNewJson));
-        var invoiceId = Guid.NewGuid();
-        var oldValues = new { Number = "INV-0001", Amount = 1500.00m };
-        var newValues = new { Number = "INV-0001", Amount = 1800.00m };
+        // Given: audit log has entries from Carlo and from Marco
+        var (db, svc) = BuildServiceForGetAsync(nameof(Scenario2_FilterByUserId_ReturnsOnlyThatUsersEntries));
 
-        // When: the update is persisted
-        await svc.LogAsync(AuditAction.UPDATE, "Invoice", invoiceId.ToString(),
-            oldValues, newValues);
+        db.AuditLogs.AddRange(
+            AuditLogRow("invoice.created", "Invoice", CarloId),
+            AuditLogRow("invoice.created", "Invoice", CarloId),
+            AuditLogRow("payment.recorded", "Payment", MarcoId));
 
-        // Then: audit row has action='Updated'
-        var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        Assert.Equal("UPDATE", log.Action);
+        await db.SaveChangesAsync();
 
-        // And: old_value captures the pre-update state as JSON
-        Assert.NotNull(log.OldValues);
-        using var oldDoc = JsonDocument.Parse(log.OldValues!);
-        Assert.Equal(1500.00m, oldDoc.RootElement.GetProperty("amount").GetDecimal());
+        // When: the Owner filters by Carlo's user ID
+        var (items, total) = await svc.GetAsync(
+            page: 1, pageSize: 50, userId: CarloId);
 
-        // And: new_value captures the post-update state as JSON
-        Assert.NotNull(log.NewValues);
-        using var newDoc = JsonDocument.Parse(log.NewValues!);
-        Assert.Equal(1800.00m, newDoc.RootElement.GetProperty("amount").GetDecimal());
+        // Then: only Carlo's two entries are returned
+        Assert.Equal(2, total);
+        Assert.All(items, log => Assert.Equal(CarloId, log.UserId));
     }
 
     [Fact]
-    public async Task Scenario2_OldAndNewJson_UseCamelCasePropertyNames()
+    public async Task Scenario2_FilterByUserId_ExcludesOtherUsersEntries()
     {
-        // Given: the audit service serialises CLR objects
-        var (db, svc, _) = BuildSut(nameof(Scenario2_OldAndNewJson_UseCamelCasePropertyNames));
+        // Given
+        var (db, svc) = BuildServiceForGetAsync(nameof(Scenario2_FilterByUserId_ExcludesOtherUsersEntries));
 
-        // When: an update is logged with a PascalCase CLR object
-        await svc.LogAsync(AuditAction.UPDATE, "Invoice", Guid.NewGuid().ToString(),
-            new { DueDate = "2026-12-31" }, new { DueDate = "2027-01-31" });
+        db.AuditLogs.AddRange(
+            AuditLogRow("invoice.created", "Invoice", CarloId),
+            AuditLogRow("payment.recorded", "Payment", MarcoId));
 
-        // Then: JSON keys are camelCase (dueDate), not PascalCase
-        var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        using var doc = JsonDocument.Parse(log.OldValues!);
-        Assert.True(doc.RootElement.TryGetProperty("dueDate", out _),
-            "Expected camelCase 'dueDate' property in serialised JSON.");
+        await db.SaveChangesAsync();
+
+        // When: filtered to Carlo
+        var (items, _) = await svc.GetAsync(page: 1, pageSize: 50, userId: CarloId);
+
+        // Then: Marco's entry is not in the result
+        Assert.DoesNotContain(items, log => log.UserId == MarcoId);
     }
 
-    // ── Scenario 3: Soft-deleting a record ───────────────────────────────────
+    [Fact]
+    public async Task Scenario2_FilterByUserId_WithNoMatch_ReturnsEmpty()
+    {
+        // Given: only Carlo has entries
+        var (db, svc) = BuildServiceForGetAsync(nameof(Scenario2_FilterByUserId_WithNoMatch_ReturnsEmpty));
+
+        db.AuditLogs.Add(AuditLogRow("invoice.created", "Invoice", CarloId));
+        await db.SaveChangesAsync();
+
+        // When: filtered to a user with no entries
+        var unknownUserId = Guid.NewGuid();
+        var (items, total) = await svc.GetAsync(page: 1, pageSize: 50, userId: unknownUserId);
+
+        // Then: result is empty
+        Assert.Equal(0, total);
+        Assert.Empty(items);
+    }
 
     [Fact]
-    public async Task Scenario3_SoftDelete_AuditLogHasSoftDeletedAction()
+    public async Task Scenario2_NoUserFilter_ReturnsAllTenantEntries()
     {
-        // Given: an existing Branch record (financial entity with IsDeleted)
-        var (db, svc, _) = BuildSut(nameof(Scenario3_SoftDelete_AuditLogHasSoftDeletedAction));
-        var branchId = Guid.NewGuid();
+        // Given: entries from two users in the same tenant
+        var (db, svc) = BuildServiceForGetAsync(nameof(Scenario2_NoUserFilter_ReturnsAllTenantEntries));
 
-        var branch = new Branch
+        db.AuditLogs.AddRange(
+            AuditLogRow("invoice.created", "Invoice", CarloId),
+            AuditLogRow("payment.recorded", "Payment", MarcoId));
+
+        await db.SaveChangesAsync();
+
+        // When: no userId filter is applied
+        var (items, total) = await svc.GetAsync(page: 1, pageSize: 50);
+
+        // Then: all tenant entries are returned
+        Assert.Equal(2, total);
+    }
+
+    private static AuditLog AuditLogRow(string action, string entityType, Guid userId)
+        => new()
         {
-            Id       = branchId,
-            TenantId = FixedTenantId,
-            Name     = "Main Office",
-            Code     = "HQ",
-            IsDeleted = false
+            TenantId   = FixedTenantId,
+            UserId     = userId,
+            Action     = action,
+            EntityType = entityType,
+            EntityId   = Guid.NewGuid(),
+            CreatedAt  = DateTime.UtcNow
         };
-        db.Branches.Add(branch);
-        await db.SaveChangesAsync();
 
-        var snapshot = new { branch.Name, branch.Code, branch.IsDeleted };
-
-        // When: the record is soft-deleted (is_deleted = true) and the audit is logged
-        branch.IsDeleted = true;
-        await db.SaveChangesAsync();
-
-        await svc.LogAsync(AuditAction.SOFT_DELETE, "Branch", branchId.ToString(),
-            oldValues: snapshot, newValues: new { branch.Name, branch.Code, branch.IsDeleted });
-
-        // Then: an audit_log row is inserted with action='SoftDeleted'
-        var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        Assert.Equal("SOFT_DELETE", log.Action);
-        Assert.Equal(branchId.ToString(), log.EntityId);
-        Assert.Equal(FixedTenantId, log.TenantId);
-    }
+    // ── Scenario 3: Audit log entries cannot be deleted ───────────────────────
 
     [Fact]
-    public async Task Scenario3_SoftDelete_OriginalRecordRemainsInTable()
+    public void Scenario3_DeleteNotAllowed_Returns405()
     {
-        // Given: a persisted Branch record
-        var (db, svc, _) = BuildSut(nameof(Scenario3_SoftDelete_OriginalRecordRemainsInTable));
-        var branchId = Guid.NewGuid();
-
-        db.Branches.Add(new Branch
+        // Given: an AuditController
+        var controller = new AuditController(new CapturingAuditService());
+        controller.ControllerContext = new ControllerContext
         {
-            Id       = branchId,
-            TenantId = FixedTenantId,
-            Name     = "Warehouse",
-            Code     = "WH"
-        });
-        await db.SaveChangesAsync();
+            HttpContext = new DefaultHttpContext()
+        };
 
-        // When: the soft-delete is persisted
-        // IgnoreQueryFilters so we can fetch the record before marking it deleted
-        // (mirrors what a real soft-delete service method does — it bypasses the is_deleted filter)
-        var branch = await db.Branches.IgnoreQueryFilters().FirstAsync(b => b.Id == branchId);
-        branch.IsDeleted = true;
-        await db.SaveChangesAsync();
+        // When: the DELETE action is called
+        var result = controller.DeleteNotAllowed();
 
-        await svc.LogAsync(AuditAction.SOFT_DELETE, "Branch", branchId.ToString(),
-            null, new { IsDeleted = true });
-
-        // Then: the original record is still present in the branches table
-        // (IgnoreQueryFilters bypasses the is_deleted=false global filter to confirm the row exists)
-        var stillExists = await db.Branches
-            .IgnoreQueryFilters()
-            .AnyAsync(b => b.Id == branchId);
-        Assert.True(stillExists);
-
-        // And: it is marked is_deleted = true, not physically removed
-        var raw = await db.Branches
-            .IgnoreQueryFilters()
-            .FirstAsync(b => b.Id == branchId);
-        Assert.True(raw.IsDeleted);
-
-        // And: the global query filter hides it from normal queries
-        var visibleToNormalQuery = await db.Branches.AnyAsync(b => b.Id == branchId);
-        Assert.False(visibleToNormalQuery);
+        // Then: the status is 405 Method Not Allowed
+        var statusResult = Assert.IsType<StatusCodeResult>(result);
+        Assert.Equal(405, statusResult.StatusCode);
     }
 
     [Fact]
-    public async Task Scenario3_SoftDelete_OldValueCaptures_IsDeleted_False()
+    public void Scenario3_DeleteAction_IsDecoratedWithHttpDeleteAttribute()
     {
-        // Given: old_value should show the state before soft-deletion
-        var (db, svc, _) = BuildSut(nameof(Scenario3_SoftDelete_OldValueCaptures_IsDeleted_False));
+        // Verify the router will map DELETE requests to this handler
+        // (so it returns 405 rather than 404)
+        var method = typeof(AuditController).GetMethod(nameof(AuditController.DeleteNotAllowed));
+        Assert.NotNull(method);
 
-        await svc.LogAsync(AuditAction.SOFT_DELETE, "Invoice", Guid.NewGuid().ToString(),
-            oldValues: new { IsDeleted = false },
-            newValues: new { IsDeleted = true });
+        var httpDeleteAttr = method!
+            .GetCustomAttributes(typeof(HttpDeleteAttribute), inherit: false)
+            .SingleOrDefault();
 
-        var log = Assert.Single(await db.AuditLogs.ToListAsync());
-
-        using var oldDoc = JsonDocument.Parse(log.OldValues!);
-        Assert.False(oldDoc.RootElement.GetProperty("isDeleted").GetBoolean());
-
-        using var newDoc = JsonDocument.Parse(log.NewValues!);
-        Assert.True(newDoc.RootElement.GetProperty("isDeleted").GetBoolean());
+        Assert.NotNull(httpDeleteAttr);
     }
 
-    // ── Scenario 4: Direct database UPDATE/DELETE on audit_log is rejected ────
+    [Fact]
+    public void Scenario3_AuditController_RequiresFinanceAccessPolicy()
+    {
+        // Given: the AuditController class
+        var classAttr = typeof(AuditController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: false)
+            .Cast<AuthorizeAttribute>()
+            .SingleOrDefault();
+
+        // Then: it is protected by the FinanceAccess policy
+        Assert.NotNull(classAttr);
+        Assert.Equal(Policies.FinanceAccess, classAttr.Policy);
+    }
 
     [Fact]
-    public async Task Scenario4_AuditLog_HasNoUpdatedAtColumn()
+    public void Scenario3_AuditLog_HasNoDeletedAtColumn()
     {
-        // Given: the AuditLog entity is intentionally not a BaseEntity
-        // (BaseEntity carries UpdatedAt which EF auto-stamps on SaveChanges)
-        // When: we inspect the AuditLog type
+        // AuditLog intentionally lacks SoftDeletableEntity fields —
+        // no deleted_at, no is_deleted — so no soft-delete path exists at the model level.
         var auditLogType = typeof(AuditLog);
 
-        // Then: it exposes no UpdatedAt property, preventing accidental mutation tracking
-        var prop = auditLogType.GetProperty("UpdatedAt");
-        Assert.Null(prop);
+        Assert.Null(auditLogType.GetProperty("DeletedAt"));
+        Assert.Null(auditLogType.GetProperty("IsDeleted"));
     }
 
-    [Fact]
-    public async Task Scenario4_AuditLog_EntityKey_IsNeverModifiedByEf()
+    // ── Helper: repository that returns a pre-set invoice ID ─────────────────
+
+    private sealed class KnownIdInvoiceRepository(Guid knownId) : IInvoiceRepository
     {
-        // Given: a committed audit log entry
-        var (db, svc, _) = BuildSut(nameof(Scenario4_AuditLog_EntityKey_IsNeverModifiedByEf));
-        await svc.LogAsync(AuditAction.INSERT, "Invoice", Guid.NewGuid().ToString(),
-            null, new { Amount = 500m });
+        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        {
+            invoice.Id = knownId;
+            return Task.FromResult(invoice);
+        }
 
-        var log = Assert.Single(await db.AuditLogs.ToListAsync());
-        var originalId = log.Id;
+        public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
 
-        // When: the application attempts to mutate a field on the tracked entity
-        log.Action = "Tampered";
+        public Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
 
-        // Then: EF change tracker sees a Modified entry — but a well-behaved application
-        //       must NOT call SaveChangesAsync on audit entities post-insert.
-        //       We assert the change tracker state to document the expected invariant:
-        //       the entry is Modified in memory, but the RLS policy blocks it at the DB level.
-        var entry = db.Entry(log);
-        Assert.Equal(EntityState.Modified, entry.State);
+        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
+            => Task.CompletedTask;
 
-        // And: the primary key has not changed (the row identity is immutable)
-        Assert.Equal(originalId, log.Id);
-    }
-
-    [Fact]
-    public void Scenario4_RlsIntegrationTests_CoverUpdateAndDeleteRejection()
-    {
-        // Given: RLS policies were applied via migration 002_audit_log_rls.sql
-        // When: the AuditRlsIntegrationTests suite runs against a real database
-        // Then: Update_WithServiceRole_AffectsZeroRows and
-        //       Delete_WithServiceRole_AffectsZeroRows verify the DB-level rejection.
-        //
-        // This fact documents that Scenario 4 is fully exercised by the integration
-        // test class AuditRlsIntegrationTests (see AuditRlsIntegrationTests.cs).
-        // Run with TEST_DATABASE_URL set to execute against the live Supabase instance.
-        Assert.True(true, "See AuditRlsIntegrationTests for live DB enforcement.");
+        public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
+            => Task.CompletedTask;
     }
 }

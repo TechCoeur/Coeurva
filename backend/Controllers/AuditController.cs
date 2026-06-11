@@ -1,5 +1,4 @@
 using Coeurva.Api.Authorization;
-using Coeurva.Api.DTOs.Audit;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -8,66 +7,57 @@ using Microsoft.AspNetCore.Mvc;
 namespace Coeurva.Api.Controllers;
 
 [ApiController]
-[Route("audit")]
-[Authorize(Policy = Policies.AccountantOrAbove)]
+[Route("api/audit-log")]
+[Authorize(Policy = Policies.FinanceAccess)]
 public class AuditController(IAuditService auditService) : ControllerBase
 {
-    private const int MaxPageSize = 100;
+    private const int MaxLimit = 200;
 
-    /// <summary>
-    /// GET /audit?page=1&amp;pageSize=20&amp;entityName=Branch&amp;action=Created&amp;from=2025-01-01&amp;to=2025-12-31
-    /// Returns a paginated, filtered list of audit log entries for the current tenant.
-    /// Requires Accountant role or above.
-    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> GetAuditLogs(
+    public async Task<IActionResult> GetAuditLog(
+        [FromQuery] Guid? userId = null,
+        [FromQuery] string? entityType = null,
+        [FromQuery] DateTime? dateFrom = null,
+        [FromQuery] DateTime? dateTo = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string? entityName = null,
-        [FromQuery] string? entityId = null,
-        [FromQuery] string? action = null,
-        [FromQuery] DateTime? from = null,
-        [FromQuery] DateTime? to = null,
+        [FromQuery] int limit = 50,
         CancellationToken cancellationToken = default)
     {
         if (page < 1)
             return BadRequest(new { error = "page must be >= 1." });
 
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        limit = Math.Clamp(limit, 1, MaxLimit);
 
-        AuditAction? parsedAction = null;
-        if (!string.IsNullOrWhiteSpace(action))
-        {
-            if (!Enum.TryParse<AuditAction>(action, ignoreCase: true, out var a))
-                return BadRequest(new { error = $"Invalid action '{action}'. Valid values: INSERT, UPDATE, SOFT_DELETE." });
-            parsedAction = a;
-        }
-
-        if (from.HasValue && to.HasValue && from > to)
-            return BadRequest(new { error = "'from' must be before 'to'." });
+        if (dateFrom.HasValue && dateTo.HasValue && dateFrom > dateTo)
+            return BadRequest(new { error = "'dateFrom' must be before 'dateTo'." });
 
         var (items, total) = await auditService.GetAsync(
-            page, pageSize, entityName, entityId, parsedAction, from, to, cancellationToken);
+            page, limit, userId, entityType, dateFrom, dateTo, cancellationToken);
 
-        var response = new AuditLogPageResponse(
-            Items: items.Select(MapToResponse).ToList(),
-            Page: page,
-            PageSize: pageSize,
-            TotalCount: total,
-            TotalPages: (int)Math.Ceiling(total / (double)pageSize));
-
-        return Ok(response);
+        return Ok(new
+        {
+            items = items.Select(MapToResponse),
+            total,
+            page,
+            limit
+        });
     }
 
-    private static AuditLogResponse MapToResponse(AuditLog log) => new(
+    [HttpDelete]
+    public IActionResult DeleteNotAllowed() => StatusCode(405);
+
+    private static object MapToResponse(AuditLog log) => new
+    {
         log.Id,
         log.TenantId,
+        log.SubAccountId,
         log.UserId,
         log.Action,
-        log.EntityName,
+        log.EntityType,
         log.EntityId,
-        log.OldValues,
-        log.NewValues,
+        log.BeforeSnapshot,
+        log.AfterSnapshot,
         log.IpAddress,
-        log.CreatedAt);
+        log.CreatedAt
+    };
 }

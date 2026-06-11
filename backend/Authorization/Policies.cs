@@ -6,4 +6,5 @@ public static class Policies
     public const string AccountantOrAbove = "AccountantOrAbove";
     public const string StaffOrAbove = "StaffOrAbove";
     public const string ViewerOrAbove = "ViewerOrAbove";
+    public const string FinanceAccess = "FinanceAccess";
 }

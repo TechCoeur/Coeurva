@@ -136,6 +136,12 @@ public class SubAccountManagementBddTests
             return Task.FromResult<IEnumerable<Invoice>>(query.ToList());
         }
 
+        public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
+
+        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy,
             CancellationToken cancellationToken = default)
         {

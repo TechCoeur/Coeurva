@@ -107,21 +107,6 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
             return;
         }
 
-        await connection.ExecuteAsync(
-            """
-            INSERT INTO audit_logs (id, tenant_id, user_id, action, entity_name, entity_id, new_values, created_at)
-            VALUES (uuid_generate_v4(), @TenantId, @UserId, 'SOFT_DELETE', 'JournalEntry', @EntityId, @NewValues::jsonb, @CreatedAt)
-            """,
-            new
-            {
-                TenantId = tenantId,
-                UserId = deletedBy,
-                EntityId = id.ToString(),
-                NewValues = $"{{\"deleted_by\":\"{deletedBy}\",\"deleted_at\":\"{now:O}\"}}",
-                CreatedAt = now
-            },
-            transaction);
-
         transaction.Commit();
     }
 }

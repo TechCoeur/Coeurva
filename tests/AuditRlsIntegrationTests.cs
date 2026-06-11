@@ -29,8 +29,8 @@ public class AuditRlsIntegrationTests : IAsyncLifetime
 
         await using var cmd = _conn.CreateCommand();
         cmd.CommandText = """
-            insert into audit_logs (id, tenant_id, user_id, action, entity_name, entity_id, created_at)
-            values (@id, @tid, @uid, 'Created', 'IntegrationTest', 'rls-fixture', now())
+            insert into audit_logs (id, tenant_id, user_id, action, entity_type, entity_id, created_at)
+            values (@id, @tid, @uid, 'invoice.created', 'IntegrationTest', @id, now())
             on conflict (id) do nothing;
             """;
         cmd.Parameters.AddWithValue("id",  InsertedLogId);
@@ -46,7 +46,7 @@ public class AuditRlsIntegrationTests : IAsyncLifetime
         try
         {
             await using var cmd = _conn.CreateCommand();
-            cmd.CommandText = "delete from audit_logs where entity_name = 'IntegrationTest';";
+            cmd.CommandText = "delete from audit_logs where entity_type = 'IntegrationTest';";
             await cmd.ExecuteNonQueryAsync();
         }
         catch (PostgresException) { /* expected if DELETE policy is absent */ }
@@ -69,8 +69,8 @@ public class AuditRlsIntegrationTests : IAsyncLifetime
         var id = Guid.NewGuid();
         await using var cmd = _conn!.CreateCommand();
         cmd.CommandText = """
-            insert into audit_logs (id, tenant_id, user_id, action, entity_name, entity_id, created_at)
-            values (@id, @tid, @uid, 'Created', 'RlsInsertTest', @id::text, now());
+            insert into audit_logs (id, tenant_id, user_id, action, entity_type, entity_id, created_at)
+            values (@id, @tid, @uid, 'invoice.created', 'RlsInsertTest', @id, now());
             """;
         cmd.Parameters.AddWithValue("id",  id);
         cmd.Parameters.AddWithValue("tid", TenantId);

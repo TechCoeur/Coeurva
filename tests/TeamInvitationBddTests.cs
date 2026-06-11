@@ -143,8 +143,10 @@ public class TeamInvitationBddTests
         var controller = new TeamController(
             db,
             new StubTenantContext(),
+            new NoopAuditService(),
             email ?? new CapturingEmailService(),
             config,
+            new HttpClient(),
             NullLogger<TeamController>.Instance);
 
         controller.ControllerContext = new ControllerContext
@@ -609,5 +611,18 @@ public class TeamInvitationBddTests
 
         Assert.NotNull(attr);
         Assert.Equal(Policies.OwnerOnly, attr.Policy);
+    }
+
+    private sealed class NoopAuditService : IAuditService
+    {
+        public Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<(IReadOnlyList<AuditLog> Items, int TotalCount)> GetAsync(
+            int page, int pageSize,
+            Guid? userId = null, string? entityType = null,
+            DateTime? from = null, DateTime? to = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<(IReadOnlyList<AuditLog>, int)>(([], 0));
     }
 }

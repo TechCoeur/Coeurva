@@ -3,18 +3,12 @@ namespace Coeurva.Api.DTOs.Audit;
 public record AuditLogResponse(
     Guid Id,
     Guid? TenantId,
+    Guid? SubAccountId,
     Guid? UserId,
     string Action,
-    string EntityName,
-    string EntityId,
-    string? OldValues,
-    string? NewValues,
+    string EntityType,
+    Guid EntityId,
+    string? BeforeSnapshot,
+    string? AfterSnapshot,
     string? IpAddress,
     DateTime CreatedAt);
-
-public record AuditLogPageResponse(
-    IReadOnlyList<AuditLogResponse> Items,
-    int Page,
-    int PageSize,
-    int TotalCount,
-    int TotalPages);

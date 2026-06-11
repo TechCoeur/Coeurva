@@ -90,6 +90,12 @@ public class SoftDeleteEnforcementBddTests
             return Task.FromResult(result);
         }
 
+        public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
+
+        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)
         {
             SoftDeleteCalls.Add((id, tenantId, deletedBy));
@@ -103,6 +109,19 @@ public class SoftDeleteEnforcementBddTests
 
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class NoopAuditService : IAuditService
+    {
+        public Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task<(IReadOnlyList<AuditLog> Items, int TotalCount)> GetAsync(
+            int page, int pageSize,
+            Guid? userId = null, string? entityType = null,
+            DateTime? from = null, DateTime? to = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<(IReadOnlyList<AuditLog>, int)>(([], 0));
     }
 
     [Fact]
@@ -121,7 +140,7 @@ public class SoftDeleteEnforcementBddTests
             IsDeleted = false
         });
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: DELETE /invoices/{id} is called
@@ -150,7 +169,7 @@ public class SoftDeleteEnforcementBddTests
             IssuedDate = DateTimeOffset.UtcNow
         });
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: DELETE /invoices/{id} is called
@@ -177,7 +196,7 @@ public class SoftDeleteEnforcementBddTests
         };
         repo.Seed(invoice);
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: the soft-delete is executed
@@ -209,7 +228,7 @@ public class SoftDeleteEnforcementBddTests
         };
         repo.Seed(invoice);
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         var before = DateTimeOffset.UtcNow;
@@ -224,13 +243,11 @@ public class SoftDeleteEnforcementBddTests
     }
 
     [Fact]
-    public void Scenario1_AuditLog_EntityName_IsInvoice()
+    public void Scenario1_AuditLog_IsWrittenByAuditService_NotRepository()
     {
-        // Given: the repository's SoftDeleteAsync inserts an audit row with entity_name = 'Invoice'
-        // This is verified by inspecting the source code of InvoiceRepository for the audit INSERT.
-        //
-        // We locate the repository source and assert the SQL literal is present — the same
-        // approach used by HardDeleteGuardTests to scan for forbidden patterns.
+        // Audit logging was moved from InvoiceRepository (direct SQL INSERT) to
+        // InvoicesController via IAuditService.LogAsync.  Verify the repository
+        // no longer contains the old direct audit INSERT pattern.
         var repoFile = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "backend", "Repositories", "InvoiceRepository.cs"));
 
@@ -238,9 +255,8 @@ public class SoftDeleteEnforcementBddTests
 
         var source = File.ReadAllText(repoFile);
 
-        // Then: the source contains SOFT_DELETE action and 'Invoice' entity name in the audit INSERT
-        Assert.Contains("SOFT_DELETE",  source, StringComparison.Ordinal);
-        Assert.Contains("'Invoice'",    source, StringComparison.Ordinal);
+        // The repository must not embed a raw audit INSERT — that belongs to IAuditService.
+        Assert.DoesNotContain("INSERT INTO audit_logs", source, StringComparison.Ordinal);
     }
 
     // ── Scenario 2: Soft-deleted records excluded from default queries ─────────
@@ -263,7 +279,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called without any query parameter (includeDeleted defaults to false)
@@ -297,7 +313,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices?includeDeleted=true is called
@@ -330,7 +346,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called with the default filter
@@ -367,7 +383,7 @@ public class SoftDeleteEnforcementBddTests
             IssuedDate = DateTimeOffset.UtcNow
         });
 
-        var controller = new InvoicesController(repo, new StubTenantContext());
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext());
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called (context is always FixedTenantId)

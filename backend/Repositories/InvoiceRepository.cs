@@ -8,7 +8,9 @@ namespace Coeurva.Api.Repositories;
 public interface IInvoiceRepository
 {
     Task<Invoice> InsertAsync(Invoice invoice, CancellationToken cancellationToken = default);
+    Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
+    Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
@@ -64,6 +66,14 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
         return invoice;
     }
 
+    public async Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        return await connection.QuerySingleOrDefaultAsync<Invoice>(
+            "SELECT * FROM invoices WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false",
+            new { Id = id, TenantId = tenantId });
+    }
+
     public async Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default)
     {
         using var connection = dapperContext.CreateConnection();
@@ -82,6 +92,18 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
 
         return await connection.QueryAsync<Invoice>(sql,
             new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
+    }
+
+    public async Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        await connection.ExecuteAsync(
+            """
+            UPDATE invoices
+            SET invoice_number = @InvoiceNumber, amount = @Amount, issued_date = @IssuedDate, updated_at = @UpdatedAt
+            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+            """,
+            new { InvoiceNumber = invoiceNumber, Amount = amount, IssuedDate = issuedDate, UpdatedAt = DateTime.UtcNow, Id = id, TenantId = tenantId });
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)
@@ -106,21 +128,6 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
             transaction.Rollback();
             return;
         }
-
-        await connection.ExecuteAsync(
-            """
-            INSERT INTO audit_logs (id, tenant_id, user_id, action, entity_name, entity_id, new_values, created_at)
-            VALUES (uuid_generate_v4(), @TenantId, @UserId, 'SOFT_DELETE', 'Invoice', @EntityId, @NewValues::jsonb, @CreatedAt)
-            """,
-            new
-            {
-                TenantId = tenantId,
-                UserId = deletedBy,
-                EntityId = id.ToString(),
-                NewValues = $"{{\"deleted_by\":\"{deletedBy}\",\"deleted_at\":\"{now:O}\"}}",
-                CreatedAt = now
-            },
-            transaction);
 
         transaction.Commit();
     }

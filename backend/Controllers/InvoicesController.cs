@@ -13,6 +13,7 @@ namespace Coeurva.Api.Controllers;
 [Authorize(Policy = Policies.ViewerOrAbove)]
 public class InvoicesController(
     IInvoiceRepository invoiceRepository,
+    IAuditService auditService,
     ITenantContext tenantContext) : ControllerBase
 {
     [HttpGet]
@@ -38,14 +39,71 @@ public class InvoicesController(
 
         var invoice = new Invoice
         {
-            TenantId = tenantId,
+            TenantId      = tenantId,
             InvoiceNumber = request.InvoiceNumber,
-            Amount = request.Amount,
-            IssuedDate = request.IssuedDate
+            Amount        = request.Amount,
+            IssuedDate    = request.IssuedDate
         };
 
         var created = await invoiceRepository.InsertAsync(invoice, cancellationToken);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:         "invoice.created",
+            EntityType:     "Invoice",
+            EntityId:       created.Id,
+            AfterSnapshot:  new { created.InvoiceNumber, created.Amount, created.IssuedDate }
+        ), cancellationToken);
+
         return CreatedAtAction(nameof(GetAll), new { }, created);
+    }
+
+    [HttpPatch("{id:guid}")]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
+    public async Task<IActionResult> Update(
+        Guid id,
+        [FromBody] UpdateInvoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var existing = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
+        if (existing is null) return NotFound();
+
+        var before = new { existing.InvoiceNumber, existing.Amount, existing.IssuedDate };
+
+        await invoiceRepository.UpdateAsync(id, tenantId, request.InvoiceNumber, request.Amount, request.IssuedDate, cancellationToken);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:         "invoice.updated",
+            EntityType:     "Invoice",
+            EntityId:       id,
+            BeforeSnapshot: before,
+            AfterSnapshot:  new { request.InvoiceNumber, request.Amount, request.IssuedDate }
+        ), cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/send")]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
+    public async Task<IActionResult> Send(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var invoice = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
+        if (invoice is null) return NotFound();
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:     "invoice.sent",
+            EntityType: "Invoice",
+            EntityId:   id
+        ), cancellationToken);
+
+        return NoContent();
     }
 
     [HttpDelete("{id:guid}")]
@@ -69,3 +127,4 @@ public class InvoicesController(
 }
 
 public record CreateInvoiceRequest(string InvoiceNumber, decimal Amount, DateTimeOffset IssuedDate);
+public record UpdateInvoiceRequest(string InvoiceNumber, decimal Amount, DateTimeOffset IssuedDate);
