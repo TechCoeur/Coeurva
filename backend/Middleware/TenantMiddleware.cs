@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Coeurva.Api.Data;
 using Coeurva.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +39,33 @@ public class TenantMiddleware(RequestDelegate next)
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new { error = "Tenant not found or inactive." });
             return;
+        }
+
+        // For authenticated requests, strictly verify the JWT user is an active member of this tenant.
+        // This prevents a valid JWT from one tenant being used to access another tenant's data
+        // by forging the X-Tenant-Slug header.
+        if (context.User.Identity?.IsAuthenticated == true)
+        {
+            var sub = context.User.FindFirst("sub")?.Value
+                   ?? context.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (sub is null || !Guid.TryParse(sub, out var userId))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "Invalid authentication token." });
+                return;
+            }
+
+            var isMember = await db.TenantUsers
+                .AsNoTracking()
+                .AnyAsync(tu => tu.UserId == userId && tu.TenantId == tenant.Id && tu.IsActive);
+
+            if (!isMember)
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new { error = "Access denied: you are not a member of this tenant." });
+                return;
+            }
         }
 
         tenantContext.SetTenant(tenant);
