@@ -36,6 +36,16 @@ interface BillingTransaction {
   payMongoPaymentId: string | null
 }
 
+interface TenantUser {
+  userId: string
+  fullName: string
+  email: string
+  role: 'Owner' | 'Accountant' | 'Staff' | 'Viewer'
+  isActive: boolean
+  lastLoginAt: string | null
+  createdAt: string
+}
+
 interface ProfileData {
   profile: TenantProfile
   planHistory: PlanHistoryEntry[]
@@ -262,17 +272,110 @@ function SubscriptionTab({ data }: { data: ProfileData }) {
   )
 }
 
-function UsersTab({ data }: { data: ProfileData }) {
-  const { profile } = data
+// Note: user management actions (deactivation, role changes) are intentionally absent from
+// admin portal v1 — tenant owners manage their own users. Admin portal is investigative only.
+function UsersTab({ tenantId, session }: { tenantId: string; session: { access_token: string } | null }) {
+  const [users, setUsers] = useState<TenantUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/users`, {
+      headers: { Authorization: `Bearer ${session?.access_token}` },
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error('Failed to load users.')
+        return res.json() as Promise<TenantUser[]>
+      })
+      .then(setUsers)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }, [tenantId, session])
+
+  const roleBadgeStyle = (role: TenantUser['role']): React.CSSProperties => {
+    switch (role) {
+      case 'Owner':      return { backgroundColor: '#14408C', color: '#fff' }
+      case 'Accountant': return { backgroundColor: '#1A7A48', color: '#fff' }
+      case 'Staff':      return { backgroundColor: '#6b7280', color: '#fff' }
+      case 'Viewer':     return { backgroundColor: '#e5e7eb', color: '#374151' }
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="tp-tab-content">
+        <div className="tp-loading" style={{ paddingTop: '2rem' }}>
+          <div className="admin-spinner" />
+          <span>Loading users…</span>
+        </div>
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="tp-tab-content">
+        <div className="tp-error"><p>{error}</p></div>
+      </div>
+    )
+  }
+
+  if (users.length === 0) {
+    return (
+      <div className="tp-tab-content">
+        <div className="tp-empty tp-empty--centered">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          <p>No users found for this tenant.</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="tp-tab-content">
-      <div className="tp-empty tp-empty--centered">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-        <p>User roster for this tenant.</p>
-        <p className="tp-empty-sub">{profile.userCount} active member{profile.userCount !== 1 ? 's' : ''} · detailed user list coming soon.</p>
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th className="admin-table-th">Name</th>
+              <th className="admin-table-th">Email</th>
+              <th className="admin-table-th">Role</th>
+              <th className="admin-table-th">Status</th>
+              <th className="admin-table-th">Last Login</th>
+              <th className="admin-table-th">Member Since</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map(u => (
+              <tr key={u.userId} className="admin-table-row">
+                <td className="admin-table-cell admin-table-cell--name">{u.fullName}</td>
+                <td className="admin-table-cell">{u.email}</td>
+                <td className="admin-table-cell">
+                  <span
+                    className="tp-role-badge"
+                    style={roleBadgeStyle(u.role)}
+                  >
+                    {u.role}
+                  </span>
+                </td>
+                <td className="admin-table-cell">
+                  <span className={`admin-status-badge admin-status-badge--${u.isActive ? 'active' : 'suspended'}`}>
+                    {u.isActive ? 'Active' : 'Inactive'}
+                  </span>
+                </td>
+                <td className="admin-table-cell">
+                  {u.lastLoginAt ? fmtDateTime(u.lastLoginAt) : '—'}
+                </td>
+                <td className="admin-table-cell">{fmtDate(u.createdAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   )
@@ -401,7 +504,7 @@ export function TenantProfilePage() {
       {/* Tab content */}
       {tab === 'overview' && <OverviewTab data={data} />}
       {tab === 'subscription' && <SubscriptionTab data={data} />}
-      {tab === 'users' && <UsersTab data={data} />}
+      {tab === 'users' && <UsersTab tenantId={profile.tenantId} session={session} />}
       {tab === 'activity' && <ActivityTab />}
     </div>
   )

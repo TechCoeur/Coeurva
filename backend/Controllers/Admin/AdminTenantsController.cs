@@ -46,6 +46,15 @@ public record BillingTransactionEntry(
     DateTime ProcessedAt,
     string? PayMongoPaymentId);
 
+public record TenantUserEntry(
+    Guid UserId,
+    string FullName,
+    string Email,
+    string Role,
+    bool IsActive,
+    DateTime? LastLoginAt,
+    DateTime CreatedAt);
+
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Policies.AdminOnly)]
@@ -164,6 +173,47 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
             recentBilling,
         });
     }
+
+    [HttpGet("tenants/{tenantId:guid}/users")]
+    public async Task<IActionResult> GetTenantUsers(Guid tenantId)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+
+        if (!exists)
+            return NotFound(new { error = "Tenant not found." });
+
+        var users = await conn.QueryAsync<TenantUserEntry>(
+            """
+            SELECT
+                tu.user_id              AS UserId,
+                pu.full_name            AS FullName,
+                pu.email                AS Email,
+                CASE tu.role
+                    WHEN 3 THEN 'Owner'
+                    WHEN 2 THEN 'Accountant'
+                    WHEN 1 THEN 'Staff'
+                    ELSE 'Viewer'
+                END                     AS Role,
+                tu.is_active            AS IsActive,
+                au.last_sign_in_at      AS LastLoginAt,
+                tu.created_at           AS CreatedAt
+            FROM public.tenant_users tu
+            JOIN public.users pu ON pu.id = tu.user_id
+            LEFT JOIN auth.users au ON au.id = tu.user_id
+            WHERE tu.tenant_id = @TenantId
+            ORDER BY tu.role DESC, tu.created_at ASC
+            """,
+            new { TenantId = tenantId });
+
+        return Ok(users);
+    }
+
+    // Note: user management actions (deactivation, role changes) are intentionally absent from
+    // admin portal v1 — tenant owners manage their own users. Admin portal is investigative only.
 
     [HttpGet("tenants/{tenantId:guid}/payments")]
     public async Task<IActionResult> GetTenantPayments(
