@@ -5,6 +5,7 @@ import { SummaryCard } from '../components/dashboard/SummaryCard'
 import { RevenueChart } from '../components/dashboard/RevenueChart'
 import { ActivityFeed } from '../components/dashboard/ActivityFeed'
 import { OverdueAlerts } from '../components/dashboard/OverdueAlerts'
+import { QuickActions } from '../components/dashboard/QuickActions'
 import { apiClient } from '../services/apiClient'
 import { supabase } from '../lib/supabase'
 import { useTenant } from '../hooks/useTenant'
@@ -148,6 +149,8 @@ export function DashboardPage() {
           <Link to="/invoices" style={{ textDecoration: 'underline' }}>view and send reminders</Link>
         </div>
       )}
+
+      <QuickActions />
 
       <OverdueAlerts onCountChange={setOverdueCount} />
 

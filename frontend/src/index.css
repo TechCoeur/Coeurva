@@ -300,6 +300,35 @@ body {
 .btn-danger    { background: var(--danger-bg); color: var(--danger-fg); border: 0.5px solid var(--danger-bd); }
 .btn-sm        { padding: 5px 10px; font-size: 11px; }
 
+/* ── Quick actions bar ───────────────────────────────────────────────────── */
+.quick-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.quick-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--navy);
+  background: white;
+  border: 1.5px solid var(--navy);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+  outline: none;
+}
+.quick-action-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+.quick-action-btn:hover { background: #eef0f8; }
+.quick-action-btn:focus-visible { box-shadow: 0 0 0 2px #6366f1; }
+@media (max-width: 640px) {
+  .quick-actions { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .quick-action-btn { justify-content: center; padding: 8px 6px; font-size: 11px; }
+}
+
 /* ── Tags ────────────────────────────────────────────────── */
 .tag {
   display: inline-block;
