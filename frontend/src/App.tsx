@@ -5,6 +5,7 @@ import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { TenantsPage } from './pages/admin/TenantsPage'
+import { TenantProfilePage } from './pages/admin/TenantProfilePage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -48,7 +49,7 @@ export default function App() {
           {/* Remaining admin pages are stubs — routes reserved for future pages */}
           <Route path="infrastructure" element={<AdminDashboardPage />} />
           <Route path="tenants" element={<TenantsPage />} />
-          <Route path="tenants/:tenantId" element={<AdminDashboardPage />} />
+          <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
           <Route path="errors" element={<AdminDashboardPage />} />
           <Route path="activity" element={<AdminDashboardPage />} />
           <Route path="users" element={<AdminDashboardPage />} />

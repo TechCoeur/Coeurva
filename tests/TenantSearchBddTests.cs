@@ -115,7 +115,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// When the admin searches for "Reyes",
     /// Then GET /api/admin/tenants?q=Reyes returns 200 OK.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario1_SearchByBusinessName_Returns200()
     {
@@ -131,7 +131,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// <summary>
     /// And results include the required fields.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario1_SearchByBusinessName_ResultsContainRequiredFields()
     {
@@ -157,7 +157,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// When the admin searches for "maria@reyestrading.ph",
     /// Then GET /api/admin/tenants?q=maria@reyestrading.ph returns 200 OK.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario2_SearchByOwnerEmail_Returns200()
     {
@@ -180,7 +180,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// When the admin enters the UUID in the search field,
     /// Then GET /api/admin/tenants?q={uuid} returns 200 OK (UUID path, not ILIKE).
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario3_SearchByTenantUuid_Returns200()
     {
@@ -201,7 +201,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// we verify the 200 OK response shape here without a DB by checking that a
     /// random UUID (guaranteed non-existent) returns an empty result set.
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario3_SearchByTenantUuid_NonExistentUuid_ReturnsEmptyArray()
     {
@@ -227,7 +227,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     /// Then the endpoint returns 200 OK with an empty JSON array [].
     /// (The frontend interprets [] and renders the empty-state message.)
     /// </summary>
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task Scenario4_NoMatchingTenants_Returns200WithEmptyArray()
     {

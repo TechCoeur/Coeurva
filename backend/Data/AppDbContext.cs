@@ -19,6 +19,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<ExchangeRate> ExchangeRates => Set<ExchangeRate>();
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<JournalEntryLine> JournalEntryLines => Set<JournalEntryLine>();
+    public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
+    public DbSet<TenantPlanHistory> TenantPlanHistories => Set<TenantPlanHistory>();
+    public DbSet<TenantBillingTransaction> TenantBillingTransactions => Set<TenantBillingTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -48,7 +51,52 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.LogoUrl).HasColumnName("logo_url");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(e => e.SuspensionReason).HasColumnName("suspension_reason");
+            entity.Property(e => e.SuspendedAt).HasColumnName("suspended_at");
             entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);
+            entity.HasOne(e => e.Subscription).WithOne(s => s.Tenant).HasForeignKey<TenantSubscription>(s => s.TenantId);
+        });
+
+        modelBuilder.Entity<TenantSubscription>(entity =>
+        {
+            entity.ToTable("tenant_subscriptions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.PlanTier).HasColumnName("plan_tier").HasMaxLength(50).HasDefaultValue("free");
+            entity.Property(e => e.PayMongoSubscriptionId).HasColumnName("paymongo_subscription_id");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(50).HasDefaultValue("active");
+            entity.Property(e => e.NextBillingDate).HasColumnName("next_billing_date");
+            entity.Property(e => e.NextBillingAmountPhp).HasColumnName("next_billing_amount_php").HasColumnType("numeric(12,2)");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<TenantPlanHistory>(entity =>
+        {
+            entity.ToTable("tenant_plan_history");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.PlanTier).HasColumnName("plan_tier").HasMaxLength(50).IsRequired();
+            entity.Property(e => e.StartedAt).HasColumnName("started_at");
+            entity.Property(e => e.EndedAt).HasColumnName("ended_at");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => e.TenantId);
+        });
+
+        modelBuilder.Entity<TenantBillingTransaction>(entity =>
+        {
+            entity.ToTable("tenant_billing_transactions");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.PayMongoPaymentId).HasColumnName("paymongo_payment_id");
+            entity.Property(e => e.AmountPhp).HasColumnName("amount_php").HasColumnType("numeric(12,2)");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(50).HasDefaultValue("paid");
+            entity.Property(e => e.ProcessedAt).HasColumnName("processed_at");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.HasIndex(e => e.TenantId);
         });
 
         modelBuilder.Entity<TenantInvite>(entity =>

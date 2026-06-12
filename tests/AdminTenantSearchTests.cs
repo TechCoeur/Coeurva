@@ -73,7 +73,7 @@ public class AdminTenantSearchTests : IClassFixture<WebApplicationFactory<Progra
     // They are tagged [Trait("Category", "Integration")] and skipped by default
     // when no DATABASE_URL is configured.
 
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task SearchByName_ReturnsMatchingTenants()
     {
@@ -87,7 +87,7 @@ public class AdminTenantSearchTests : IClassFixture<WebApplicationFactory<Progra
         Assert.NotNull(body);
     }
 
-    [Fact]
+    [SkippableFact]
     [Trait("Category", "Integration")]
     public async Task SearchByEmail_ReturnsMatchingTenants()
     {

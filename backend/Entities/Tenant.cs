@@ -31,5 +31,9 @@ public class Tenant : BaseEntity
     /// <summary>Public URL of the business logo stored in Supabase Storage.</summary>
     public string? LogoUrl { get; set; }
 
+    public string? SuspensionReason { get; set; }
+    public DateTime? SuspendedAt { get; set; }
+
     public ICollection<TenantInvite> Invites { get; set; } = [];
+    public TenantSubscription? Subscription { get; set; }
 }

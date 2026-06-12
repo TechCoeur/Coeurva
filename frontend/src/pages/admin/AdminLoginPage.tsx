@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import techcoeurMark from '../../assets/TechCoeur.png'
 
 function hasAdminClaim(accessToken: string): boolean {
   try {
@@ -46,8 +47,17 @@ export function AdminLoginPage() {
   return (
     <div className="admin-login-wrap">
       <div className="admin-login-brand">
-        <img src="/logo-mark.svg" alt="TechCoeur" />
-        <p className="admin-login-brand-name">TechCoeur</p>
+        <div className="admin-login-lockup">
+          <div className="admin-login-lockup-brand">
+            <img src={techcoeurMark} alt="TechCoeur" />
+            <span>TechCoeur</span>
+          </div>
+          <span className="admin-login-lockup-x">×</span>
+          <div className="admin-login-lockup-brand admin-login-lockup-brand--coeurva">
+            <img src="/logo-mark.svg" alt="Coeurva" />
+            <span>Coeurva</span>
+          </div>
+        </div>
         <p className="admin-login-brand-sub">Support Portal</p>
       </div>
 

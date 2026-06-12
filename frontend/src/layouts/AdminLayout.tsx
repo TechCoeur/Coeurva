@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
+import techcoeurMark from '../assets/TechCoeur.png'
 
 const navItems = [
   {
@@ -83,11 +84,17 @@ export function AdminLayout() {
       <aside className="admin-sidebar">
         {/* Logo + product context */}
         <div className="admin-sidebar-header">
-          <div className="admin-sidebar-logo">
-            <img src="/logo-mark.svg" alt="TechCoeur" />
-            <span className="admin-sidebar-logo-name">TechCoeur</span>
+          <div className="admin-collab-lockup">
+            <div className="admin-collab-brand">
+              <img src={techcoeurMark} alt="TechCoeur" className="admin-collab-mark" />
+              <span className="admin-collab-name">TechCoeur</span>
+            </div>
+            <span className="admin-collab-x">×</span>
+            <div className="admin-collab-brand">
+              <img src="/logo-mark.svg" alt="Coeurva" className="admin-collab-mark admin-collab-mark--coeurva" />
+              <span className="admin-collab-name admin-collab-name--coeurva">Coeurva</span>
+            </div>
           </div>
-          <p className="admin-product-pill">♥ Coeurva · Support</p>
           <span className="admin-portal-badge">Support Portal</span>
         </div>
 
