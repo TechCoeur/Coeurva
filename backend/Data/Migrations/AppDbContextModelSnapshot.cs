@@ -552,6 +552,14 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("slug");
 
+                    b.Property<DateTime?>("SuspendedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("suspended_at");
+
+                    b.Property<string>("SuspensionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("suspension_reason");
+
                     b.Property<string>("Timezone")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -568,111 +576,12 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
-                    b.Property<string>("SuspensionReason")
-                        .HasColumnType("text")
-                        .HasColumnName("suspension_reason");
-
-                    b.Property<DateTime?>("SuspendedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("suspended_at");
-
                     b.HasKey("Id");
 
                     b.HasIndex("Slug")
                         .IsUnique();
 
                     b.ToTable("tenants", (string)null);
-                });
-
-            modelBuilder.Entity("Coeurva.Api.Entities.TenantSubscription", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
-
-                    b.Property<string>("PlanTier")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasDefaultValue("free")
-                        .HasColumnName("plan_tier");
-
-                    b.Property<string>("PayMongoSubscriptionId")
-                        .HasColumnType("text")
-                        .HasColumnName("paymongo_subscription_id");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasDefaultValue("active")
-                        .HasColumnName("status");
-
-                    b.Property<DateTime?>("NextBillingDate")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("next_billing_date");
-
-                    b.Property<decimal?>("NextBillingAmountPhp")
-                        .HasColumnType("numeric(12,2)")
-                        .HasColumnName("next_billing_amount_php");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<DateTime>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId")
-                        .IsUnique();
-
-                    b.ToTable("tenant_subscriptions", (string)null);
-                });
-
-            modelBuilder.Entity("Coeurva.Api.Entities.TenantPlanHistory", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
-
-                    b.Property<string>("PlanTier")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("plan_tier");
-
-                    b.Property<DateTime>("StartedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("started_at");
-
-                    b.Property<DateTime?>("EndedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("ended_at");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId");
-
-                    b.ToTable("tenant_plan_history", (string)null);
                 });
 
             modelBuilder.Entity("Coeurva.Api.Entities.TenantBillingTransaction", b =>
@@ -682,17 +591,21 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("tenant_id");
+                    b.Property<decimal>("AmountPhp")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("amount_php");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
 
                     b.Property<string>("PayMongoPaymentId")
                         .HasColumnType("text")
                         .HasColumnName("paymongo_payment_id");
 
-                    b.Property<decimal>("AmountPhp")
-                        .HasColumnType("numeric(12,2)")
-                        .HasColumnName("amount_php");
+                    b.Property<DateTime>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -702,13 +615,9 @@ namespace Coeurva.Api.Data.Migrations
                         .HasDefaultValue("paid")
                         .HasColumnName("status");
 
-                    b.Property<DateTime>("ProcessedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("processed_at");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
 
                     b.HasKey("Id");
 
@@ -775,6 +684,97 @@ namespace Coeurva.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("tenant_invites", (string)null);
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.TenantPlanHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("PlanTier")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("plan_tier");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("tenant_plan_history", (string)null);
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.TenantSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal?>("NextBillingAmountPhp")
+                        .HasColumnType("numeric(12,2)")
+                        .HasColumnName("next_billing_amount_php");
+
+                    b.Property<DateTime?>("NextBillingDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_billing_date");
+
+                    b.Property<string>("PayMongoSubscriptionId")
+                        .HasColumnType("text")
+                        .HasColumnName("paymongo_subscription_id");
+
+                    b.Property<string>("PlanTier")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("free")
+                        .HasColumnName("plan_tier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("tenant_subscriptions", (string)null);
                 });
 
             modelBuilder.Entity("Coeurva.Api.Entities.TenantUser", b =>
@@ -979,6 +979,17 @@ namespace Coeurva.Api.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Coeurva.Api.Entities.TenantSubscription", b =>
+                {
+                    b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
+                        .WithOne("Subscription")
+                        .HasForeignKey("Coeurva.Api.Entities.TenantSubscription", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Coeurva.Api.Entities.TenantUser", b =>
                 {
                     b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
@@ -1014,35 +1025,6 @@ namespace Coeurva.Api.Data.Migrations
                     b.Navigation("ExchangeRatesFrom");
 
                     b.Navigation("ExchangeRatesTo");
-                });
-
-            modelBuilder.Entity("Coeurva.Api.Entities.TenantSubscription", b =>
-                {
-                    b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
-                        .WithOne("Subscription")
-                        .HasForeignKey("Coeurva.Api.Entities.TenantSubscription", "TenantId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Tenant");
-                });
-
-            modelBuilder.Entity("Coeurva.Api.Entities.TenantPlanHistory", b =>
-                {
-                    b.HasOne("Coeurva.Api.Entities.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
-            modelBuilder.Entity("Coeurva.Api.Entities.TenantBillingTransaction", b =>
-                {
-                    b.HasOne("Coeurva.Api.Entities.Tenant", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Coeurva.Api.Entities.Tenant", b =>
