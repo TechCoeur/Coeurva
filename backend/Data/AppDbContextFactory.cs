@@ -9,8 +9,11 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args)
     {
+        var connectionString = Environment.GetEnvironmentVariable("DATABASE_URL")
+            ?? "Host=localhost;Database=coeurva_design_time;Username=postgres";
+
         var options = new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql("Host=localhost;Database=coeurva_design_time;Username=postgres")
+            .UseNpgsql(connectionString)
             .Options;
 
         return new AppDbContext(options, new DesignTimeTenantContext());
