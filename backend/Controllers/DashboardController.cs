@@ -37,6 +37,16 @@ public class DashboardController(
         return Ok(trend);
     }
 
+    [HttpGet("overdue")]
+    public async Task<IActionResult> GetOverdue(CancellationToken cancellationToken)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var alerts = await dashboardRepository.GetOverdueAsync(tenantId, cancellationToken);
+        return Ok(alerts);
+    }
+
     [HttpGet("activity")]
     public async Task<IActionResult> GetActivity(
         [FromQuery] int limit = 5,

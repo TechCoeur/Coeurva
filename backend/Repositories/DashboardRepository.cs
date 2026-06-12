@@ -10,6 +10,7 @@ public interface IDashboardRepository
     Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken cancellationToken = default);
     Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken cancellationToken = default);
+    Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken cancellationToken = default);
 }
 
 public class DashboardRepository(DapperContext dapperContext, ICurrencyService currencyService) : IDashboardRepository
@@ -50,6 +51,16 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId });
 
+        var overdueCountTask = connection.ExecuteScalarAsync<int>(
+            """
+            SELECT COUNT(*)
+            FROM invoices
+            WHERE tenant_id = @TenantId
+              AND is_deleted = false
+              AND status = 'overdue'
+            """,
+            new { TenantId = tenantId });
+
         var paidMtdTask = connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
@@ -72,7 +83,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId, MonthStart = monthStart });
 
-        await Task.WhenAll(revenueMtdTask, outstandingTask, overdueTask, paidMtdTask, clientCountTask);
+        await Task.WhenAll(revenueMtdTask, outstandingTask, overdueTask, overdueCountTask, paidMtdTask, clientCountTask);
 
         var revenueMtd = (await revenueMtdTask).Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
         var outstanding = (await outstandingTask).Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
@@ -82,6 +93,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             RevenueMtdCentavos: revenueMtd,
             OutstandingCentavos: outstanding,
             OverdueCentavos: overdue,
+            OverdueCount: await overdueCountTask,
             PaidMtd: await paidMtdTask,
             ClientCount: await clientCountTask);
     }
@@ -151,5 +163,44 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             new { TenantId = tenantId, Limit = limit });
 
         return rows.Select(r => new ActivityItemDto(r.EventType, r.Description, r.Amount, r.Currency, r.EntityId, r.EntityType, r.CreatedAt));
+    }
+
+    public async Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var rows = await connection.QueryAsync<(Guid Id, string InvoiceNumber, string? FirstName, string? LastName, decimal Amount, string Currency, DateTimeOffset? DueDate)>(
+            """
+            SELECT
+                i.id,
+                i.invoice_number,
+                c.first_name,
+                c.last_name,
+                i.outstanding_balance AS amount,
+                i.currency,
+                i.due_date
+            FROM invoices i
+            LEFT JOIN contacts c ON c.id = i.client_id AND c.is_deleted = false
+            WHERE i.tenant_id = @TenantId
+              AND i.is_deleted = false
+              AND i.status = 'overdue'
+            ORDER BY i.due_date ASC NULLS LAST
+            """,
+            new { TenantId = tenantId });
+
+        var today = DateTimeOffset.UtcNow.Date;
+
+        return rows.Select(r =>
+        {
+            var clientName = (r.FirstName, r.LastName) switch
+            {
+                (null, null) => null,
+                var (f, l) => $"{f} {l}".Trim(),
+            };
+            var daysOverdue = r.DueDate.HasValue
+                ? Math.Max(0, (today - r.DueDate.Value.UtcDateTime.Date).Days)
+                : 0;
+            return new OverdueAlertDto(r.Id, r.InvoiceNumber, clientName, r.Amount, r.Currency, r.DueDate, daysOverdue);
+        });
     }
 }

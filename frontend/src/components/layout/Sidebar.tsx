@@ -60,7 +60,7 @@ const navItems = [
   },
 ]
 
-export function Sidebar({ isOpen }: { isOpen?: boolean }) {
+export function Sidebar({ isOpen, overdueCount }: { isOpen?: boolean; overdueCount?: number }) {
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
@@ -89,6 +89,24 @@ export function Sidebar({ isOpen }: { isOpen?: boolean }) {
                 {icon}
                 <span>{label}</span>
                 {badge && <span className="nav-badge">{badge}</span>}
+                {to === '/invoices' && overdueCount != null && overdueCount > 0 && (
+                  <span style={{
+                    marginLeft: 'auto',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    color: '#fff',
+                    background: '#dc2626',
+                    borderRadius: 9999,
+                    minWidth: 18,
+                    height: 18,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 5px',
+                  }}>
+                    {overdueCount}
+                  </span>
+                )}
               </NavLink>
             ))}
           </div>

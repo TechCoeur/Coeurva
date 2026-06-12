@@ -3,6 +3,7 @@ using Coeurva.Api.Authorization;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
+using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,7 +15,9 @@ namespace Coeurva.Api.Controllers;
 public class InvoicesController(
     IInvoiceRepository invoiceRepository,
     IAuditService auditService,
-    ITenantContext tenantContext) : ControllerBase
+    ITenantContext tenantContext,
+    IEmailService emailService,
+    Infrastructure.DapperContext dapperContext) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -104,6 +107,56 @@ public class InvoicesController(
         ), cancellationToken);
 
         return NoContent();
+    }
+
+    [HttpPost("{id:guid}/send-reminder")]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
+    public async Task<IActionResult> SendReminder(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var invoice = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
+        if (invoice is null) return NotFound();
+
+        using var connection = dapperContext.CreateConnection();
+        var contactEmail = await connection.ExecuteScalarAsync<string?>(
+            """
+            SELECT c.email
+            FROM contacts c
+            INNER JOIN invoices i ON i.client_id = c.id
+            WHERE i.id = @InvoiceId
+              AND i.tenant_id = @TenantId
+              AND c.is_deleted = false
+            """,
+            new { InvoiceId = id, TenantId = tenantId });
+
+        if (string.IsNullOrWhiteSpace(contactEmail))
+            return UnprocessableEntity(new { error = "No email address on file for this invoice's client." });
+
+        var subject = $"Payment reminder: Invoice {invoice.InvoiceNumber} is overdue";
+        var html = $"""
+            <p>This is a friendly reminder that invoice <strong>{invoice.InvoiceNumber}</strong>
+            for <strong>{invoice.Currency} {invoice.OutstandingBalance:N2}</strong> is now overdue.</p>
+            <p>Please arrange payment at your earliest convenience.</p>
+            <p>If you have already settled this invoice, please disregard this message.</p>
+            """;
+
+        await emailService.SendAsync(new EmailMessage(
+            To:      contactEmail,
+            Subject: subject,
+            HtmlBody: html
+        ), cancellationToken);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:     "invoice.reminder_sent",
+            EntityType: "Invoice",
+            EntityId:   id
+        ), cancellationToken);
+
+        return Ok(new { sent = true });
     }
 
     [HttpDelete("{id:guid}")]

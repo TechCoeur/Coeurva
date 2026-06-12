@@ -4,6 +4,7 @@ import { AppShell } from '../components/layout/AppShell'
 import { SummaryCard } from '../components/dashboard/SummaryCard'
 import { RevenueChart } from '../components/dashboard/RevenueChart'
 import { ActivityFeed } from '../components/dashboard/ActivityFeed'
+import { OverdueAlerts } from '../components/dashboard/OverdueAlerts'
 import { apiClient } from '../services/apiClient'
 import { supabase } from '../lib/supabase'
 import { useTenant } from '../hooks/useTenant'
@@ -42,6 +43,7 @@ export function DashboardPage() {
   const [trend, setTrend] = useState<RevenueTrendPoint[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [overdueCount, setOverdueCount] = useState(0)
 
   const lastFetchRef = useRef<number>(0)
 
@@ -108,10 +110,10 @@ export function DashboardPage() {
 
   const now = new Date()
 
-  const overdueCount = summary && summary.overdueCentavos > 0
+  const hasOverdue = summary && summary.overdueCentavos > 0
 
   return (
-    <AppShell title="Dashboard" subtitle={`${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} · All figures in PHP`}>
+    <AppShell title="Dashboard" subtitle={`${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} · All figures in PHP`} overdueCount={overdueCount}>
 
       <div className="page-header">
         <div>
@@ -136,7 +138,7 @@ export function DashboardPage() {
         <div className="alert alert-warning">{error}</div>
       )}
 
-      {overdueCount && (
+      {hasOverdue && (
         <div className="alert alert-warning">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
@@ -146,6 +148,8 @@ export function DashboardPage() {
           <Link to="/invoices" style={{ textDecoration: 'underline' }}>view and send reminders</Link>
         </div>
       )}
+
+      <OverdueAlerts onCountChange={setOverdueCount} />
 
       <div className="metrics-grid">
         <SummaryCard

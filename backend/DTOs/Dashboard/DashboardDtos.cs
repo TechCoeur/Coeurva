@@ -4,8 +4,18 @@ public record DashboardSummaryDto(
     long RevenueMtdCentavos,
     long OutstandingCentavos,
     long OverdueCentavos,
+    int OverdueCount,
     int PaidMtd,
     int ClientCount);
+
+public record OverdueAlertDto(
+    Guid InvoiceId,
+    string InvoiceNumber,
+    string? ClientName,
+    decimal Amount,
+    string Currency,
+    DateTimeOffset? DueDate,
+    int DaysOverdue);
 
 public record RevenueTrendPointDto(string Month, long RevenueCentavos);
 
