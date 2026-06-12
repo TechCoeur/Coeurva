@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { SummaryCard } from '../components/dashboard/SummaryCard'
+import { RevenueChart } from '../components/dashboard/RevenueChart'
 import { apiClient } from '../services/apiClient'
 import { supabase } from '../lib/supabase'
 import { useTenant } from '../hooks/useTenant'
@@ -27,11 +28,6 @@ const STALE_MS = 30_000
 
 function phpFormat(centavos: number) {
   return '₱' + (centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
-}
-
-function shortMonthLabel(yyyyMm: string) {
-  const [y, m] = yyyyMm.split('-')
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleString('default', { month: 'short' })
 }
 
 // ── component ─────────────────────────────────────────────────────────────────
@@ -109,10 +105,7 @@ export function DashboardPage() {
 
   if (checking) return null
 
-  // Bar chart scaling
-  const maxRevenue = Math.max(...trend.map(p => p.revenueCentavos), 1)
   const now = new Date()
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
   const overdueCount = summary && summary.overdueCentavos > 0
 
@@ -185,28 +178,7 @@ export function DashboardPage() {
             <span className="card-title">Revenue — last 12 months</span>
             <Link to="/reports" className="card-action">Full report →</Link>
           </div>
-          {trend.length === 0 && !loading ? (
-            <p style={{ color: 'var(--muted)', fontSize: 12, margin: '16px 0' }}>No revenue data yet.</p>
-          ) : (
-            <div className="bar-chart">
-              {trend.map(({ month, revenueCentavos }) => {
-                const pct = maxRevenue > 0 ? Math.max(4, Math.round((revenueCentavos / maxRevenue) * 100)) : 4
-                const isCurrent = month === currentMonth
-                return (
-                  <div key={month} className="bar-wrap" title={`${shortMonthLabel(month)}: ${phpFormat(revenueCentavos)}`}>
-                    <div
-                      className="bar"
-                      style={{
-                        height: `${pct}%`,
-                        background: isCurrent ? '#1A7A48' : revenueCentavos > 0 ? '#14408C' : '#D6E4F0',
-                      }}
-                    />
-                    <span className="bar-label">{shortMonthLabel(month)}</span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
+          <RevenueChart data={trend} loading={loading} />
         </div>
 
         <div className="card">
