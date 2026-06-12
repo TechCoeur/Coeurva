@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
 import { SummaryCard } from '../components/dashboard/SummaryCard'
 import { RevenueChart } from '../components/dashboard/RevenueChart'
+import { ActivityFeed } from '../components/dashboard/ActivityFeed'
 import { apiClient } from '../services/apiClient'
 import { supabase } from '../lib/supabase'
 import { useTenant } from '../hooks/useTenant'
@@ -179,6 +180,13 @@ export function DashboardPage() {
             <Link to="/reports" className="card-action">Full report →</Link>
           </div>
           <RevenueChart data={trend} loading={loading} />
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <span className="card-title">Recent activity</span>
+          </div>
+          <ActivityFeed />
         </div>
 
         <div className="card">

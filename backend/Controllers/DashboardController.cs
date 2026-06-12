@@ -36,4 +36,18 @@ public class DashboardController(
         var trend = await dashboardRepository.GetRevenueTrendAsync(tenantId, months, cancellationToken);
         return Ok(trend);
     }
+
+    [HttpGet("activity")]
+    public async Task<IActionResult> GetActivity(
+        [FromQuery] int limit = 5,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        if (limit is < 1 or > 50) limit = 5;
+
+        var activity = await dashboardRepository.GetActivityAsync(tenantId, limit, cancellationToken);
+        return Ok(activity);
+    }
 }

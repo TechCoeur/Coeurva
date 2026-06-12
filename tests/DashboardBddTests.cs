@@ -67,6 +67,9 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(trend);
+
+        public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<ActivityItemDto>());
     }
 
     /// <summary>
@@ -81,6 +84,9 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<RevenueTrendPointDto>());
+
+        public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<ActivityItemDto>());
     }
 
     private static bool HasDatabase() =>

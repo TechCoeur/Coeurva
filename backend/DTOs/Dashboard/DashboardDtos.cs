@@ -8,3 +8,12 @@ public record DashboardSummaryDto(
     int ClientCount);
 
 public record RevenueTrendPointDto(string Month, long RevenueCentavos);
+
+public record ActivityItemDto(
+    string EventType,
+    string Description,
+    decimal Amount,
+    string? Currency,
+    Guid EntityId,
+    string EntityType,
+    DateTimeOffset CreatedAt);

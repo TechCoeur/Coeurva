@@ -9,6 +9,7 @@ public interface IDashboardRepository
 {
     Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken cancellationToken = default);
+    Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken cancellationToken = default);
 }
 
 public class DashboardRepository(DapperContext dapperContext, ICurrencyService currencyService) : IDashboardRepository
@@ -108,5 +109,47 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             new { TenantId = tenantId, Since = since });
 
         return rows.Select(r => new RevenueTrendPointDto(r.Month, currencyService.ToPhpCentavos(r.Amount, r.Currency)));
+    }
+
+    public async Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var rows = await connection.QueryAsync<(string EventType, string Description, decimal Amount, string? Currency, Guid EntityId, string EntityType, DateTimeOffset CreatedAt)>(
+            """
+            SELECT event_type, description, amount, currency, entity_id, entity_type, created_at
+            FROM (
+                SELECT
+                    'invoice_' || status  AS event_type,
+                    'Invoice ' || invoice_number || ' marked ' || status AS description,
+                    amount,
+                    currency,
+                    id AS entity_id,
+                    'invoice' AS entity_type,
+                    updated_at AS created_at
+                FROM invoices
+                WHERE tenant_id = @TenantId
+                  AND is_deleted = false
+
+                UNION ALL
+
+                SELECT
+                    'payment_received'  AS event_type,
+                    'Payment ' || reference_number || ' received' AS description,
+                    amount,
+                    NULL AS currency,
+                    id AS entity_id,
+                    'payment' AS entity_type,
+                    paid_at AS created_at
+                FROM payments
+                WHERE tenant_id = @TenantId
+                  AND is_deleted = false
+            ) AS activity
+            ORDER BY created_at DESC
+            LIMIT @Limit
+            """,
+            new { TenantId = tenantId, Limit = limit });
+
+        return rows.Select(r => new ActivityItemDto(r.EventType, r.Description, r.Amount, r.Currency, r.EntityId, r.EntityType, r.CreatedAt));
     }
 }
