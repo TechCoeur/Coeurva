@@ -1,3 +1,4 @@
+using System.Text;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Infrastructure;
 using Dapper;
@@ -45,6 +46,20 @@ public record BillingTransactionEntry(
     string Status,
     DateTime ProcessedAt,
     string? PayMongoPaymentId);
+
+public record ActivityLogEntry(
+    Guid Id,
+    Guid? SubAccountId,
+    Guid? UserId,
+    string Action,
+    string EntityType,
+    Guid EntityId,
+    string? BeforeSnapshot,
+    string? AfterSnapshot,
+    string? IpAddress,
+    DateTime CreatedAt,
+    string? PerformerName,
+    string? PerformerEmail);
 
 public record TenantUserEntry(
     Guid UserId,
@@ -210,6 +225,154 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
             new { TenantId = tenantId });
 
         return Ok(users);
+    }
+
+    [HttpGet("tenants/{tenantId:guid}/activity")]
+    public async Task<IActionResult> GetTenantActivity(
+        Guid tenantId,
+        [FromQuery] string? action = null,
+        [FromQuery] string? entityType = null,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        if (pageSize > 200) pageSize = 200;
+        var offset = (page - 1) * pageSize;
+
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+
+        if (!exists)
+            return NotFound(new { error = "Tenant not found." });
+
+        var filterParams = new
+        {
+            TenantId = tenantId,
+            Action = action,
+            EntityType = entityType,
+            FromDate = fromDate,
+            ToDate = toDate,
+            PageSize = pageSize,
+            Offset = offset,
+        };
+
+        const string whereClause = """
+            WHERE al.tenant_id = @TenantId
+              AND (@Action     IS NULL OR al.action      = @Action)
+              AND (@EntityType IS NULL OR al.entity_type = @EntityType)
+              AND (@FromDate   IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate     IS NULL OR al.created_at <= @ToDate)
+            """;
+
+        var totalCount = await conn.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) FROM public.audit_logs al {whereClause}",
+            filterParams);
+
+        var entries = await conn.QueryAsync<ActivityLogEntry>(
+            $"""
+            SELECT
+                al.id               AS Id,
+                al.sub_account_id   AS SubAccountId,
+                al.user_id          AS UserId,
+                al.action           AS Action,
+                al.entity_type      AS EntityType,
+                al.entity_id        AS EntityId,
+                al.before_snapshot  AS BeforeSnapshot,
+                al.after_snapshot   AS AfterSnapshot,
+                al.ip_address       AS IpAddress,
+                al.created_at       AS CreatedAt,
+                pu.full_name        AS PerformerName,
+                pu.email            AS PerformerEmail
+            FROM public.audit_logs al
+            LEFT JOIN public.users pu ON pu.id = al.user_id
+            {whereClause}
+            ORDER BY al.created_at DESC
+            LIMIT @PageSize OFFSET @Offset
+            """,
+            filterParams);
+
+        return Ok(new { totalCount, page, pageSize, entries });
+    }
+
+    [HttpGet("tenants/{tenantId:guid}/activity/export")]
+    public async Task<IActionResult> ExportTenantActivity(
+        Guid tenantId,
+        [FromQuery] string? action = null,
+        [FromQuery] string? entityType = null,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+
+        if (!exists)
+            return NotFound(new { error = "Tenant not found." });
+
+        const string whereClause = """
+            WHERE al.tenant_id = @TenantId
+              AND (@Action     IS NULL OR al.action      = @Action)
+              AND (@EntityType IS NULL OR al.entity_type = @EntityType)
+              AND (@FromDate   IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate     IS NULL OR al.created_at <= @ToDate)
+            """;
+
+        var entries = await conn.QueryAsync<ActivityLogEntry>(
+            $"""
+            SELECT
+                al.id               AS Id,
+                al.sub_account_id   AS SubAccountId,
+                al.user_id          AS UserId,
+                al.action           AS Action,
+                al.entity_type      AS EntityType,
+                al.entity_id        AS EntityId,
+                al.before_snapshot  AS BeforeSnapshot,
+                al.after_snapshot   AS AfterSnapshot,
+                al.ip_address       AS IpAddress,
+                al.created_at       AS CreatedAt,
+                pu.full_name        AS PerformerName,
+                pu.email            AS PerformerEmail
+            FROM public.audit_logs al
+            LEFT JOIN public.users pu ON pu.id = al.user_id
+            {whereClause}
+            ORDER BY al.created_at DESC
+            """,
+            new { TenantId = tenantId, Action = action, EntityType = entityType, FromDate = fromDate, ToDate = toDate });
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Timestamp (UTC),Action,Entity Type,Entity ID,Performer Name,Performer Email,IP Address,Before Snapshot,After Snapshot");
+
+        foreach (var e in entries)
+        {
+            sb.AppendLine(string.Join(',', [
+                CsvEscape(e.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")),
+                CsvEscape(e.Action),
+                CsvEscape(e.EntityType),
+                CsvEscape(e.EntityId.ToString()),
+                CsvEscape(e.PerformerName ?? ""),
+                CsvEscape(e.PerformerEmail ?? ""),
+                CsvEscape(e.IpAddress ?? ""),
+                CsvEscape(e.BeforeSnapshot ?? ""),
+                CsvEscape(e.AfterSnapshot ?? ""),
+            ]));
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+        var filename = $"activity-{tenantId}-{DateTime.UtcNow:yyyyMMdd}.csv";
+        return File(bytes, "text/csv", filename);
+    }
+
+    private static string CsvEscape(string value)
+    {
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+            return '"' + value.Replace("\"", "\"\"") + '"';
+        return value;
     }
 
     // Note: user management actions (deactivation, role changes) are intentionally absent from

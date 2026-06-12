@@ -381,18 +381,348 @@ function UsersTab({ tenantId, session }: { tenantId: string; session: { access_t
   )
 }
 
-function ActivityTab() {
+// ── Activity Tab ───────────────────────────────────────────────────────────
+
+interface ActivityEntry {
+  id: string
+  subAccountId: string | null
+  userId: string | null
+  action: string
+  entityType: string
+  entityId: string
+  beforeSnapshot: string | null
+  afterSnapshot: string | null
+  ipAddress: string | null
+  createdAt: string
+  performerName: string | null
+  performerEmail: string | null
+}
+
+interface ActivityPage {
+  totalCount: number
+  page: number
+  pageSize: number
+  entries: ActivityEntry[]
+}
+
+const ACTION_TYPES = ['', 'INSERT', 'UPDATE', 'SOFT_DELETE']
+const ENTITY_TYPES = ['', 'Invoice', 'Payment', 'JournalEntry', 'JournalEntryLine', 'ChartOfAccount', 'SubAccount', 'TenantUser', 'Tenant']
+
+const actionBadgeStyle = (action: string): React.CSSProperties => {
+  switch (action) {
+    case 'INSERT':      return { backgroundColor: '#dcfce7', color: '#15803d' }
+    case 'UPDATE':      return { backgroundColor: '#dbeafe', color: '#1d4ed8' }
+    case 'SOFT_DELETE': return { backgroundColor: '#fee2e2', color: '#b91c1c' }
+    default:            return { backgroundColor: '#f1f5f9', color: '#475569' }
+  }
+}
+
+const actionLabel = (action: string) =>
+  action === 'SOFT_DELETE' ? 'Delete' : action.charAt(0) + action.slice(1).toLowerCase()
+
+function JsonViewer({ label, json }: { label: string; json: string | null }) {
+  const [open, setOpen] = useState(false)
+  if (!json) return <span style={{ color: '#cbd5e1' }}>—</span>
+
+  let formatted = json
+  try { formatted = JSON.stringify(JSON.parse(json), null, 2) } catch { /* keep raw */ }
+
   return (
-    <div className="tp-tab-content">
-      <div className="tp-empty tp-empty--centered">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
-          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-        </svg>
-        <p>Audit activity for this tenant.</p>
-        <p className="tp-empty-sub">Tenant-scoped activity log coming soon.</p>
-      </div>
+    <div>
+      <button
+        onClick={() => setOpen(o => !o)}
+        style={{
+          fontSize: 11, padding: '2px 8px', borderRadius: 4, border: '1px solid #e2e8f0',
+          background: '#f8fafc', cursor: 'pointer', color: '#475569',
+        }}
+      >
+        {open ? '▲' : '▼'} {label}
+      </button>
+      {open && (
+        <pre style={{
+          marginTop: 6, padding: '8px 10px', borderRadius: 6, background: '#1e293b',
+          color: '#e2e8f0', fontSize: 11, overflowX: 'auto', maxHeight: 200, whiteSpace: 'pre-wrap',
+          wordBreak: 'break-all',
+        }}>
+          {formatted}
+        </pre>
+      )}
     </div>
   )
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    navigator.clipboard.writeText(text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <button
+      onClick={copy}
+      title="Copy"
+      style={{
+        padding: '1px 5px', fontSize: 10, borderRadius: 3, border: '1px solid #e2e8f0',
+        background: '#f8fafc', cursor: 'pointer', color: '#94a3b8', flexShrink: 0,
+      }}
+    >
+      {copied ? '✓' : 'copy'}
+    </button>
+  )
+}
+
+const fmtPHTime = (iso: string) =>
+  new Date(iso).toLocaleString('en-PH', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })
+
+function ActivityTab({ tenantId, session }: { tenantId: string; session: { access_token: string } | null }) {
+  const [data, setData] = useState<ActivityPage | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
+
+  const [filterAction, setFilterAction] = useState('')
+  const [filterEntityType, setFilterEntityType] = useState('')
+  const [filterFrom, setFilterFrom] = useState('')
+  const [filterTo, setFilterTo] = useState('')
+  const [page, setPage] = useState(1)
+
+  const pageSize = 50
+
+  const buildParams = (pg: number) => {
+    const p = new URLSearchParams()
+    if (filterAction) p.set('action', filterAction)
+    if (filterEntityType) p.set('entityType', filterEntityType)
+    if (filterFrom) p.set('fromDate', filterFrom)
+    if (filterTo) p.set('toDate', filterTo)
+    p.set('page', String(pg))
+    p.set('pageSize', String(pageSize))
+    return p.toString()
+  }
+
+  const load = (pg: number) => {
+    setLoading(true)
+    setError(null)
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/activity?${buildParams(pg)}`, {
+      headers: { Authorization: `Bearer ${session?.access_token}` },
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error('Failed to load activity log.')
+        return res.json() as Promise<ActivityPage>
+      })
+      .then(setData)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => { load(page) }, [tenantId, session, page, filterAction, filterEntityType, filterFrom, filterTo])
+
+  const applyFilters = () => { setPage(1); load(1) }
+
+  const resetFilters = () => {
+    setFilterAction('')
+    setFilterEntityType('')
+    setFilterFrom('')
+    setFilterTo('')
+    setPage(1)
+  }
+
+  const exportCsv = async () => {
+    setExporting(true)
+    try {
+      const p = new URLSearchParams()
+      if (filterAction) p.set('action', filterAction)
+      if (filterEntityType) p.set('entityType', filterEntityType)
+      if (filterFrom) p.set('fromDate', filterFrom)
+      if (filterTo) p.set('toDate', filterTo)
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/activity/export?${p}`,
+        { headers: { Authorization: `Bearer ${session?.access_token}` } },
+      )
+      if (!res.ok) throw new Error('Export failed.')
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `activity-${tenantId}-${new Date().toISOString().slice(0, 10)}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch { /* silently fail — user sees no download */ }
+    finally { setExporting(false) }
+  }
+
+  const totalPages = data ? Math.ceil(data.totalCount / pageSize) : 1
+
+  return (
+    <div className="tp-tab-content">
+      {/* Filter bar */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Action</label>
+          <select
+            value={filterAction}
+            onChange={e => setFilterAction(e.target.value)}
+            style={selectStyle}
+          >
+            {ACTION_TYPES.map(a => <option key={a} value={a}>{a || 'All actions'}</option>)}
+          </select>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Entity Type</label>
+          <select
+            value={filterEntityType}
+            onChange={e => setFilterEntityType(e.target.value)}
+            style={selectStyle}
+          >
+            {ENTITY_TYPES.map(e => <option key={e} value={e}>{e || 'All types'}</option>)}
+          </select>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>From</label>
+          <input type="date" value={filterFrom} onChange={e => setFilterFrom(e.target.value)} style={inputStyle} />
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>To</label>
+          <input type="date" value={filterTo} onChange={e => setFilterTo(e.target.value)} style={inputStyle} />
+        </div>
+        <button onClick={applyFilters} style={btnPrimaryStyle}>Apply</button>
+        <button onClick={resetFilters} style={btnSecondaryStyle}>Reset</button>
+        <div style={{ marginLeft: 'auto' }}>
+          <button onClick={exportCsv} disabled={exporting} style={btnExportStyle}>
+            {exporting ? 'Exporting…' : '↓ Export CSV'}
+          </button>
+        </div>
+      </div>
+
+      {/* Result count */}
+      {data && (
+        <div style={{ fontSize: 12, color: '#94a3b8' }}>
+          {data.totalCount.toLocaleString()} {data.totalCount === 1 ? 'entry' : 'entries'}
+          {data.totalCount > pageSize && ` · page ${page} of ${totalPages}`}
+        </div>
+      )}
+
+      {/* Table */}
+      {loading ? (
+        <div className="tp-loading" style={{ paddingTop: '1.5rem' }}>
+          <div className="admin-spinner" />
+          <span>Loading activity…</span>
+        </div>
+      ) : error ? (
+        <div className="tp-error"><p>{error}</p></div>
+      ) : !data || data.entries.length === 0 ? (
+        <div className="tp-empty tp-empty--centered">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.3 }}>
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          <p>No activity found for the selected filters.</p>
+        </div>
+      ) : (
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th className="admin-table-th" style={{ width: 160 }}>Timestamp (PH)</th>
+                <th className="admin-table-th" style={{ width: 80 }}>Action</th>
+                <th className="admin-table-th" style={{ width: 120 }}>Entity Type</th>
+                <th className="admin-table-th" style={{ width: 120 }}>Entity ID</th>
+                <th className="admin-table-th">Performed By</th>
+                <th className="admin-table-th" style={{ width: 160 }}>Changes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.entries.map(e => (
+                <tr key={e.id} className="admin-table-row">
+                  <td className="admin-table-cell" style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>
+                    {fmtPHTime(e.createdAt)}
+                  </td>
+                  <td className="admin-table-cell">
+                    <span style={{ ...actionBadgeStyle(e.action), padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {actionLabel(e.action)}
+                    </span>
+                  </td>
+                  <td className="admin-table-cell" style={{ fontSize: 12 }}>{e.entityType}</td>
+                  <td className="admin-table-cell">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontFamily: 'monospace', fontSize: 11, color: '#64748b' }}>
+                      <span title={e.entityId}>{e.entityId.slice(0, 8)}…</span>
+                      <CopyButton text={e.entityId} />
+                    </div>
+                  </td>
+                  <td className="admin-table-cell">
+                    {e.performerName ? (
+                      <div>
+                        <div style={{ fontWeight: 500, fontSize: 13 }}>{e.performerName}</div>
+                        <div style={{ fontSize: 11, color: '#94a3b8' }}>{e.performerEmail}</div>
+                      </div>
+                    ) : e.userId ? (
+                      <div style={{ fontFamily: 'monospace', fontSize: 11, color: '#94a3b8' }}>{e.userId.slice(0, 8)}…</div>
+                    ) : (
+                      <span style={{ color: '#cbd5e1' }}>System</span>
+                    )}
+                  </td>
+                  <td className="admin-table-cell">
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      <JsonViewer label="Before" json={e.beforeSnapshot} />
+                      <JsonViewer label="After" json={e.afterSnapshot} />
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Pagination */}
+      {data && totalPages > 1 && (
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
+          <button
+            disabled={page <= 1}
+            onClick={() => setPage(p => p - 1)}
+            style={btnSecondaryStyle}
+          >
+            ← Prev
+          </button>
+          <span style={{ fontSize: 13, color: '#64748b', lineHeight: '30px' }}>
+            {page} / {totalPages}
+          </span>
+          <button
+            disabled={page >= totalPages}
+            onClick={() => setPage(p => p + 1)}
+            style={btnSecondaryStyle}
+          >
+            Next →
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const selectStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0',
+  background: '#fff', color: '#1C1C2A', cursor: 'pointer', minWidth: 130,
+}
+const inputStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0',
+  background: '#fff', color: '#1C1C2A',
+}
+const btnPrimaryStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 14px', borderRadius: 6, border: 'none',
+  background: '#14408C', color: '#fff', cursor: 'pointer', fontWeight: 600,
+  alignSelf: 'flex-end',
+}
+const btnSecondaryStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0',
+  background: '#fff', color: '#475569', cursor: 'pointer', alignSelf: 'flex-end',
+}
+const btnExportStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 14px', borderRadius: 6, border: '1px solid #1A7A48',
+  background: '#fff', color: '#1A7A48', cursor: 'pointer', fontWeight: 600, alignSelf: 'flex-end',
 }
 
 // ── Page ───────────────────────────────────────────────────────────────────
@@ -505,7 +835,7 @@ export function TenantProfilePage() {
       {tab === 'overview' && <OverviewTab data={data} />}
       {tab === 'subscription' && <SubscriptionTab data={data} />}
       {tab === 'users' && <UsersTab tenantId={profile.tenantId} session={session} />}
-      {tab === 'activity' && <ActivityTab />}
+      {tab === 'activity' && <ActivityTab tenantId={profile.tenantId} session={session} />}
     </div>
   )
 }
