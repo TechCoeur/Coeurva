@@ -5,11 +5,11 @@ public sealed record TrialBalanceLine(
     string AccountCode,
     string AccountName,
     string AccountType,
-    long TotalDebit,
-    long TotalCredit
+    decimal TotalDebit,
+    decimal TotalCredit
 )
 {
-    public long Balance => AccountType is "asset" or "expense"
+    public decimal Balance => AccountType is "asset" or "expense"
         ? TotalDebit - TotalCredit
         : TotalCredit - TotalDebit;
 }

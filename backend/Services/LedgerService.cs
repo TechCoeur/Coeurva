@@ -52,16 +52,17 @@ public sealed class LedgerService(DapperContext dapperContext) : ILedgerService
 
         try
         {
-            var entryId  = Guid.NewGuid();
-            var now      = DateTime.UtcNow;
+            var entryId     = Guid.NewGuid();
+            var now         = DateTime.UtcNow;
+            var entryNumber = $"JE-{input.EntryDate:yyyyMMdd}-{entryId.ToString()[..8].ToUpper()}";
 
             await conn.ExecuteAsync(
                 """
                 INSERT INTO journal_entries
-                    (id, tenant_id, sub_account_id, entry_date, description,
+                    (id, tenant_id, sub_account_id, entry_number, amount, entry_date, description,
                      reference_type, reference_id, is_posted, created_by, created_at, updated_at)
                 VALUES
-                    (@Id, @TenantId, @SubAccountId, @EntryDate, @Description,
+                    (@Id, @TenantId, @SubAccountId, @EntryNumber, 0, @EntryDate, @Description,
                      @ReferenceType, @ReferenceId, true, @CreatedBy, @Now, @Now)
                 """,
                 new
@@ -69,6 +70,7 @@ public sealed class LedgerService(DapperContext dapperContext) : ILedgerService
                     Id            = entryId,
                     input.TenantId,
                     input.SubAccountId,
+                    EntryNumber   = entryNumber,
                     EntryDate     = input.EntryDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                     input.Description,
                     input.ReferenceType,
@@ -83,10 +85,12 @@ public sealed class LedgerService(DapperContext dapperContext) : ILedgerService
                 await conn.ExecuteAsync(
                     """
                     INSERT INTO journal_entry_lines
-                        (id, journal_entry_id, account_id, debit_amount, credit_amount,
+                        (id, journal_entry_id, account_id, chart_of_account_id,
+                         debit, credit, debit_amount, credit_amount,
                          description, tenant_id, created_at, updated_at)
                     VALUES
-                        (@Id, @JournalEntryId, @AccountId, @DebitAmount, @CreditAmount,
+                        (@Id, @JournalEntryId, @AccountId, @AccountId,
+                         0, 0, @DebitAmount, @CreditAmount,
                          @Description, @TenantId, @Now, @Now)
                     """,
                     new

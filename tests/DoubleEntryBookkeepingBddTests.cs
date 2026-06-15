@@ -43,6 +43,19 @@ public class DoubleEntryBookkeepingBddTests
         return new LedgerService(new DapperContext(config));
     }
 
+    private static async Task SeedTenantAsync(NpgsqlConnection conn, Guid tenantId)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO tenants (id, name, slug, created_at, updated_at)
+            VALUES (@id, 'Test Tenant', @slug, now(), now())
+            ON CONFLICT (id) DO NOTHING
+            """;
+        cmd.Parameters.AddWithValue("id",   tenantId);
+        cmd.Parameters.AddWithValue("slug", $"test-{tenantId:N}");
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     /// <summary>
     /// Seeds two chart_of_accounts rows and returns their IDs.
     /// Caller is responsible for cleanup.
@@ -79,6 +92,7 @@ public class DoubleEntryBookkeepingBddTests
             DELETE FROM journal_entry_lines WHERE tenant_id = @tid;
             DELETE FROM journal_entries     WHERE tenant_id = @tid;
             DELETE FROM chart_of_accounts   WHERE tenant_id = @tid;
+            DELETE FROM tenants             WHERE id = @tid;
             """;
         cmd.Parameters.AddWithValue("tid", tenantId);
         await cmd.ExecuteNonQueryAsync();
@@ -150,6 +164,7 @@ public class DoubleEntryBookkeepingBddTests
         var tenantId = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
+        await SeedTenantAsync(conn, tenantId);
         var (drId, crId) = await SeedAccountsAsync(conn, tenantId);
 
         try
@@ -192,6 +207,7 @@ public class DoubleEntryBookkeepingBddTests
 
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
+        await SeedTenantAsync(conn, tenantId);
         var (drId, crId) = await SeedAccountsAsync(conn, tenantId);
 
         try
@@ -408,6 +424,7 @@ public class DoubleEntryBookkeepingBddTests
         var tenantId = Guid.NewGuid();
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
+        await SeedTenantAsync(conn, tenantId);
 
         // Seed four accounts: Cash (asset), Revenue (revenue), COGS (expense), Inventory (asset)
         var cashId      = Guid.NewGuid();
