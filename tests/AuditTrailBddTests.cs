@@ -104,6 +104,7 @@ public class AuditTrailBddTests
             auditService,
             new StubTenantContext(),
             null!,
+            null!,
             null!);
 
         var claims = new[]

@@ -6,6 +6,7 @@ using Coeurva.Api.Services;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Npgsql;
 
 namespace Coeurva.Api.Controllers;
 
@@ -17,6 +18,7 @@ public class InvoicesController(
     IAuditService auditService,
     ITenantContext tenantContext,
     IEmailService emailService,
+    IAutoJournalService autoJournalService,
     Infrastructure.DapperContext dapperContext) : ControllerBase
 {
     [HttpGet]
@@ -97,8 +99,26 @@ public class InvoicesController(
         if (tenantContext.TenantId is not { } tenantId)
             return Unauthorized();
 
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? User.FindFirstValue("sub");
+        if (!Guid.TryParse(sub, out var userId))
+            return Unauthorized();
+
         var invoice = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
         if (invoice is null) return NotFound();
+
+        using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
+        await conn.OpenAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken) as NpgsqlTransaction
+            ?? throw new InvalidOperationException("Failed to begin transaction.");
+
+        await conn.ExecuteAsync(
+            "UPDATE invoices SET status = 'sent', updated_at = NOW() WHERE id = @Id AND tenant_id = @TenantId",
+            new { Id = id, TenantId = tenantId }, tx);
+
+        await autoJournalService.GenerateInvoiceJournalAsync(id, userId, tx);
+
+        await tx.CommitAsync(cancellationToken);
 
         await auditService.LogAsync(new AuditEntry(
             Action:     "invoice.sent",

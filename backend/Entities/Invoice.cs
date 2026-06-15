@@ -12,4 +12,10 @@ public class Invoice : SoftDeletableEntity
     public string? ChainHash { get; set; }
     public Guid? SubAccountId { get; set; }
     public Guid? ClientId { get; set; }
+    public decimal Subtotal { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal TaxRate { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal FxRate { get; set; } = 1m;
+    public IReadOnlyList<InvoiceLineItem> LineItems { get; set; } = [];
 }

@@ -134,7 +134,7 @@ public class TenantDataIsolationBddTests
         ITenantContext tenantContext,
         Guid userId)
     {
-        var controller = new InvoicesController(repo, new NullAuditService(), tenantContext, null!, null!);
+        var controller = new InvoicesController(repo, new NullAuditService(), tenantContext, null!, null!, null!);
         var identity   = new ClaimsIdentity([new Claim("sub", userId.ToString())], "Test");
         controller.ControllerContext = new ControllerContext
         {

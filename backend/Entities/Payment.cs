@@ -6,4 +6,7 @@ public class Payment : SoftDeletableEntity
     public decimal Amount { get; set; }
     public DateTimeOffset PaidAt { get; set; }
     public Guid? SubAccountId { get; set; }
+    public Guid? InvoiceId { get; set; }
+    public decimal FxRate { get; set; } = 1m;
+    public decimal ForeignAmount { get; set; }
 }

@@ -94,6 +94,8 @@ builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IChartOfAccountRepository, ChartOfAccountRepository>();
 builder.Services.AddScoped<IExpenseRecordRepository, ExpenseRecordRepository>();
 builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
+builder.Services.AddScoped<ILedgerService, LedgerService>();
+builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();

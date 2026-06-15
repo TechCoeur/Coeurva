@@ -134,7 +134,7 @@ public class LedgerServiceTests
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => svc.PostJournalEntryAsync(input));
 
-        Assert.Contains("unbalanced", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Debits and credits must be equal", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("5000", ex.Message);
         Assert.Contains("3000", ex.Message);
     }

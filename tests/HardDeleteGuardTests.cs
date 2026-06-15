@@ -48,9 +48,11 @@ public class HardDeleteGuardTests
 
     // Configuration/settings repositories manage tenant-level config (not financial records)
     // and are intentionally excluded from the soft-delete requirement.
+    // Read-only query repositories that aggregate data and have no individual records to soft-delete.
     private static readonly HashSet<string> SoftDeleteExempt =
     [
         nameof(ISettingsRepository),
+        nameof(IDashboardRepository),
     ];
 
     [Fact]

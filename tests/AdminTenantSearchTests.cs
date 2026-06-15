@@ -36,33 +36,41 @@ public class AdminTenantSearchTests : IClassFixture<WebApplicationFactory<Progra
         _factory = factory;
     }
 
-    // ── Scenario 3 (no DB required) ──────────────────────────────────────────
+    // ── Scenario 3 — require a live DB to boot WebApplicationFactory ─────────
+    // Program.cs runs EF Core MigrateAsync() at startup, so WebApplicationFactory
+    // needs a real DATABASE_URL even for routing-only tests.
 
-    [Fact]
+    [SkippableFact]
+    [Trait("Category", "Integration")]
     public async Task EmptyQuery_Returns400()
     {
-        var client = BuildAdminClient();
+        Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
 
+        var client = BuildAdminClient();
         var response = await client.GetAsync("/api/admin/tenants");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
+    [SkippableFact]
+    [Trait("Category", "Integration")]
     public async Task BlankQuery_Returns400()
     {
-        var client = BuildAdminClient();
+        Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
 
+        var client = BuildAdminClient();
         var response = await client.GetAsync("/api/admin/tenants?q=");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [Fact]
+    [SkippableFact]
+    [Trait("Category", "Integration")]
     public async Task WhitespaceQuery_Returns400()
     {
-        var client = BuildAdminClient();
+        Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
 
+        var client = BuildAdminClient();
         var response = await client.GetAsync("/api/admin/tenants?q=   ");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -106,6 +114,18 @@ public class AdminTenantSearchTests : IClassFixture<WebApplicationFactory<Progra
         return _factory
             .WithWebHostBuilder(builder =>
             {
+                // Provide stub values for required env vars so the app can boot without
+                // real infrastructure. These tests only exercise routing/auth — no queries run.
+                builder.UseSetting("DATABASE_URL",
+                    Environment.GetEnvironmentVariable("DATABASE_URL")
+                    ?? "Host=localhost;Database=stub;Username=stub;Password=stub");
+                builder.UseSetting("SUPABASE_URL",
+                    Environment.GetEnvironmentVariable("SUPABASE_URL")
+                    ?? "https://stub.supabase.co");
+                builder.UseSetting("SUPABASE_JWT_SECRET",
+                    Environment.GetEnvironmentVariable("SUPABASE_JWT_SECRET")
+                    ?? Convert.ToBase64String(new byte[64]));
+
                 builder.ConfigureServices(services =>
                 {
                     services.AddAuthentication("Test")
