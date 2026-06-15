@@ -65,6 +65,19 @@ public class LedgerServiceTests
         await using var setupConn = new NpgsqlConnection(ConnectionString);
         await setupConn.OpenAsync();
 
+        // Seed tenant first — chart_of_accounts has a FK on tenants.id.
+        await using (var cmd = setupConn.CreateCommand())
+        {
+            cmd.CommandText = """
+                INSERT INTO tenants (id, name, slug, created_at, updated_at)
+                VALUES (@tid, 'LedgerService Test Tenant', @slug, now(), now())
+                ON CONFLICT (id) DO NOTHING
+                """;
+            cmd.Parameters.AddWithValue("tid",  tenantId);
+            cmd.Parameters.AddWithValue("slug", $"ledger-test-{tenantId:N}");
+            await cmd.ExecuteNonQueryAsync();
+        }
+
         var debitAccountId  = Guid.NewGuid();
         var creditAccountId = Guid.NewGuid();
 
@@ -97,12 +110,10 @@ public class LedgerServiceTests
             // Clean up seeded data.
             await using var cmd = setupConn.CreateCommand();
             cmd.CommandText = """
-                DELETE FROM journal_entry_lines
-                  WHERE tenant_id = @tid;
-                DELETE FROM journal_entries
-                  WHERE tenant_id = @tid;
-                DELETE FROM chart_of_accounts
-                  WHERE tenant_id = @tid;
+                DELETE FROM journal_entry_lines WHERE tenant_id = @tid;
+                DELETE FROM journal_entries     WHERE tenant_id = @tid;
+                DELETE FROM chart_of_accounts   WHERE tenant_id = @tid;
+                DELETE FROM tenants             WHERE id        = @tid;
                 """;
             cmd.Parameters.AddWithValue("tid", tenantId);
             await cmd.ExecuteNonQueryAsync();

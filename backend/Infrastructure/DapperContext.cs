@@ -11,6 +11,14 @@ public sealed class DapperContext
 {
     private readonly string _connectionString;
 
+    // Map PostgreSQL snake_case columns to C# PascalCase properties globally.
+    // Without this, Dapper leaves Guid/string properties at their zero values
+    // when column names differ by underscores only (e.g. tenant_id → TenantId).
+    static DapperContext()
+    {
+        Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
+    }
+
     public DapperContext(IConfiguration configuration)
     {
         _connectionString =
