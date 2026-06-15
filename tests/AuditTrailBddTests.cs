@@ -102,7 +102,9 @@ public class AuditTrailBddTests
         var controller = new InvoicesController(
             repo ?? new StubInvoiceRepository(),
             auditService,
-            new StubTenantContext());
+            new StubTenantContext(),
+            null!,
+            null!);
 
         var claims = new[]
         {

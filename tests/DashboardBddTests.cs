@@ -70,6 +70,9 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
 
         public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<ActivityItemDto>());
+
+        public Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<OverdueAlertDto>());
     }
 
     /// <summary>
@@ -87,6 +90,9 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
 
         public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<ActivityItemDto>());
+
+        public Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<OverdueAlertDto>());
     }
 
     private static bool HasDatabase() =>
@@ -134,7 +140,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     public async Task Scenario1_SummaryAction_CompletesUnder2000ms()
     {
         var repo = new StubDashboardRepository(
-            new DashboardSummaryDto(10_000_00L, 3_000_00L, 0L, 5, 3), []);
+            new DashboardSummaryDto(10_000_00L, 3_000_00L, 0L, 5, 3, 0), []);
         var controller = BuildController(repo);
 
         var sw = Stopwatch.StartNew();
@@ -156,7 +162,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     {
         var points = Enumerable.Range(0, 12).Select(i =>
             new RevenueTrendPointDto($"2026-{(i + 1):D2}", i * 100_000_00L));
-        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0), points);
+        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0, 0), points);
         var controller = BuildController(repo);
 
         var sw = Stopwatch.StartNew();
@@ -230,6 +236,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
             RevenueMtdCentavos:  10_000_000L,
             OutstandingCentavos:  3_000_000L,
             OverdueCentavos:             0L,
+            OverdueCount:                 0,
             PaidMtd:                      8,
             ClientCount:                  5);
 
@@ -253,7 +260,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     public async Task Scenario2_NullTenantId_Returns401()
     {
         var noTenant = new NullTenantContext();
-        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0), []);
+        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0, 0), []);
         var result = await BuildController(repo, noTenant).GetSummary(CancellationToken.None);
         Assert.IsType<UnauthorizedResult>(result);
     }
@@ -269,7 +276,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData(-5)]
     public async Task Scenario2_RevenueTrend_ClampsBadMonthsParam(int months)
     {
-        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0), []);
+        var repo = new StubDashboardRepository(new DashboardSummaryDto(0, 0, 0, 0, 0, 0), []);
         var result = await BuildController(repo).GetRevenueTrend(months, CancellationToken.None);
         Assert.IsType<OkObjectResult>(result);
     }
@@ -361,8 +368,8 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task Scenario3_SecondRequest_ReflectsUpdatedTotals_AfterPayment()
     {
-        var beforePayment = new DashboardSummaryDto(5_000_000L, 3_000_000L, 0L, 3, 2);
-        var afterPayment  = new DashboardSummaryDto(6_000_000L, 2_000_000L, 0L, 4, 2);
+        var beforePayment = new DashboardSummaryDto(5_000_000L, 3_000_000L, 0L, 3, 2, 0);
+        var afterPayment  = new DashboardSummaryDto(6_000_000L, 2_000_000L, 0L, 4, 2, 0);
 
         int call = 0;
         var repo = new LiveUpdatingStubRepository(() => call++ == 0 ? beforePayment : afterPayment);

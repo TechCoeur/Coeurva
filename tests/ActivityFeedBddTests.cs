@@ -61,25 +61,31 @@ public class ActivityFeedBddTests
     private sealed class StubActivityRepository(IEnumerable<ActivityItemDto> items) : IDashboardRepository
     {
         public Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken ct = default)
-            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0));
+            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0));
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<RevenueTrendPointDto>());
 
         public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
             => Task.FromResult(items.Take(limit));
+
+        public Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<OverdueAlertDto>());
     }
 
     private sealed class LiveActivityRepository(Func<IEnumerable<ActivityItemDto>> factory) : IDashboardRepository
     {
         public Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken ct = default)
-            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0));
+            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0));
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<RevenueTrendPointDto>());
 
         public Task<IEnumerable<ActivityItemDto>> GetActivityAsync(Guid tenantId, int limit, CancellationToken ct = default)
             => Task.FromResult(factory().Take(limit));
+
+        public Task<IEnumerable<OverdueAlertDto>> GetOverdueAsync(Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<OverdueAlertDto>());
     }
 
     private sealed class StubTenantContext(Guid? tenantId = null) : ITenantContext

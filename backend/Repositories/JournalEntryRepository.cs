@@ -96,7 +96,7 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
             """
             UPDATE journal_entries
             SET is_deleted = true, deleted_at = @DeletedAt, updated_at = @UpdatedAt
-            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false AND is_posted = false
             """,
             new { Id = id, TenantId = tenantId, DeletedAt = now, UpdatedAt = now },
             transaction);
