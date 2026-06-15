@@ -64,7 +64,7 @@ import { ActivityFeed } from '../components/dashboard/ActivityFeed'
 const INVOICE_ID = '11110000-0000-0000-0000-000000000015'
 const PAYMENT_ID = '22220000-0000-0000-0000-000000000042'
 
-const T0 = new Date('2026-06-12T10:00:00Z')
+const T0 = new Date() // relative to test-run time so items stay in the "X minutes/hours ago" range
 const minutesAgo = (n: number) => new Date(T0.getTime() - n * 60_000).toISOString()
 
 const FIVE_ITEMS = [
