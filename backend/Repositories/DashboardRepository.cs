@@ -86,7 +86,8 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
         await Task.WhenAll(revenueMtdTask, outstandingTask, overdueTask, overdueCountTask, paidMtdTask, clientCountTask);
 
         var revenueMtd = (await revenueMtdTask).Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
-        var outstanding = (await outstandingTask).Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
+        var outstandingRows = (await outstandingTask).ToList();
+        var outstanding = outstandingRows.Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
         var overdue = (await overdueTask).Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
 
         return new DashboardSummaryDto(
@@ -95,7 +96,8 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             OverdueCentavos: overdue,
             OverdueCount: await overdueCountTask,
             PaidMtd: await paidMtdTask,
-            ClientCount: await clientCountTask);
+            ClientCount: await clientCountTask,
+            OutstandingTotal: outstandingRows.Sum(r => r.Balance));
     }
 
     public async Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken cancellationToken = default)

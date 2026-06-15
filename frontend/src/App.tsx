@@ -22,6 +22,8 @@ import { JournalEntryDetail } from './pages/accounting/JournalEntryDetail'
 import { GeneralLedger } from './pages/accounting/GeneralLedger'
 import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
+import { ArAgingPage } from './pages/reports/ArAging'
+import { ApAgingPage } from './pages/reports/ApAging'
 import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
@@ -107,6 +109,22 @@ export default function App() {
             element={
               <RequireRole action="view:reports" message="You don't have permission to access Reports">
                 <ConsolidatedPLPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/ar-aging"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <ArAgingPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/ap-aging"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <ApAgingPage />
               </RequireRole>
             }
           />

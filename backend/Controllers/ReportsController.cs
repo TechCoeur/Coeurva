@@ -17,7 +17,9 @@ namespace Coeurva.Api.Controllers;
 public class ReportsController(
     AppDbContext db,
     DapperContext dapperContext,
-    ITenantContext tenantContext) : ControllerBase
+    ITenantContext tenantContext,
+    ICurrencyService currencyService,
+    IEmailService emailService) : ControllerBase
 {
     [HttpGet("consolidated/pl")]
     public async Task<IActionResult> GetConsolidatedPL(
@@ -71,6 +73,199 @@ public class ReportsController(
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             filename);
     }
+
+    // ── AR Aging ─────────────────────────────────────────────────────────────
+
+    [HttpGet("ar-aging")]
+    public async Task<IActionResult> GetArAging(
+        [FromQuery] DateOnly? asOf = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var asOfDate = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+
+        using var conn = dapperContext.CreateConnection();
+        var rows = await conn.QueryAsync<ArAgingRaw>(
+            """
+            SELECT
+                i.id            AS InvoiceId,
+                i.invoice_number AS InvoiceNumber,
+                TRIM(COALESCE(c.first_name || ' ' || c.last_name, c.first_name, c.last_name)) AS ClientName,
+                i.issued_date   AS IssuedDate,
+                i.due_date      AS DueDate,
+                i.currency      AS Currency,
+                i.outstanding_balance AS Amount,
+                GREATEST(0, @AsOf::date - i.due_date::date) AS DaysOverdue
+            FROM invoices i
+            LEFT JOIN contacts c ON c.id = i.client_id AND c.is_deleted = false
+            WHERE i.tenant_id = @TenantId
+              AND i.is_deleted = false
+              AND i.status IN ('sent', 'viewed', 'overdue')
+            ORDER BY i.due_date ASC NULLS LAST
+            """,
+            new { TenantId = tenantId, AsOf = asOfDate.ToString("yyyy-MM-dd") });
+
+        var items = rows.Select(r =>
+        {
+            var phpCentavos = currencyService.ToPhpCentavos(r.Amount, r.Currency);
+            var bucket = ArAgingBuckets.Classify(r.DaysOverdue);
+            return new ArAgingItem(
+                r.InvoiceId, r.InvoiceNumber, r.ClientName,
+                r.IssuedDate, r.DueDate, r.Currency, r.Amount,
+                phpCentavos, r.DaysOverdue, bucket);
+        }).ToList();
+
+        var summary = ArAgingBuckets.ComputeSummary(items);
+
+        return Ok(new ArAgingResponse(summary, items));
+    }
+
+    [HttpGet("ar-aging/export")]
+    public async Task<IActionResult> ExportArAging(
+        [FromQuery] DateOnly? asOf = null,
+        [FromQuery] string format = "excel",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var result = await GetArAging(asOf, cancellationToken);
+        if (result is not OkObjectResult { Value: ArAgingResponse report })
+            return result;
+
+        using var wb = new XLWorkbook();
+        var ws = wb.Worksheets.Add("AR Aging");
+
+        var asOfDate = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+
+        ws.Cell(1, 1).Value = $"AR Aging Report — As of {asOfDate:MMM d, yyyy}";
+        ws.Cell(1, 1).Style.Font.Bold = true;
+        ws.Cell(1, 1).Style.Font.FontSize = 14;
+
+        // Summary block
+        ws.Cell(3, 1).Value = "Summary";
+        ws.Cell(3, 1).Style.Font.Bold = true;
+        var summaryLabels = new[] { "Current (0–30d)", "31–60 Days", "61–90 Days", "90+ Days" };
+        var summaryValues = new[] {
+            report.Summary.CurrentCentavos,
+            report.Summary.Days31_60Centavos,
+            report.Summary.Days61_90Centavos,
+            report.Summary.Days90PlusCentavos,
+        };
+        for (int i = 0; i < summaryLabels.Length; i++)
+        {
+            ws.Cell(4, i + 1).Value = summaryLabels[i];
+            ws.Cell(4, i + 1).Style.Font.Bold = true;
+            ws.Cell(5, i + 1).Value = summaryValues[i] / 100.0;
+            ws.Cell(5, i + 1).Style.NumberFormat.Format = "₱#,##0.00";
+        }
+
+        // Detail header
+        int row = 7;
+        var headers = new[] { "Client", "Invoice #", "Issue Date", "Due Date", "Currency", "Amount", "PHP Equivalent", "Days Overdue", "Bucket" };
+        for (int c = 0; c < headers.Length; c++)
+        {
+            ws.Cell(row, c + 1).Value = headers[c];
+            ws.Cell(row, c + 1).Style.Font.Bold = true;
+        }
+        row++;
+
+        foreach (var item in report.Items)
+        {
+            ws.Cell(row, 1).Value = item.ClientName ?? "—";
+            ws.Cell(row, 2).Value = item.InvoiceNumber;
+            ws.Cell(row, 3).Value = item.IssuedDate.ToString("yyyy-MM-dd");
+            ws.Cell(row, 4).Value = item.DueDate?.ToString("yyyy-MM-dd") ?? "—";
+            ws.Cell(row, 5).Value = item.Currency;
+            ws.Cell(row, 6).Value = (double)item.Amount;
+            ws.Cell(row, 6).Style.NumberFormat.Format = "#,##0.00";
+            ws.Cell(row, 7).Value = item.PhpEquivalentCentavos / 100.0;
+            ws.Cell(row, 7).Style.NumberFormat.Format = "₱#,##0.00";
+            ws.Cell(row, 8).Value = item.DaysOverdue;
+            ws.Cell(row, 9).Value = item.Bucket;
+            row++;
+        }
+
+        ws.Columns().AdjustToContents();
+
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+
+        var filename = $"ar-aging-{asOfDate:yyyy-MM-dd}.xlsx";
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            filename);
+    }
+
+    [HttpPost("ar-aging/remind")]
+    public async Task<IActionResult> SendReminders(
+        [FromBody] BulkRemindRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        if (request.InvoiceIds.Count == 0)
+            return BadRequest("No invoice IDs provided.");
+
+        using var conn = dapperContext.CreateConnection();
+        var rows = await conn.QueryAsync<(Guid Id, string InvoiceNumber, string? ClientName, string? ClientEmail, decimal Amount, string Currency, DateTimeOffset? DueDate)>(
+            """
+            SELECT
+                i.id,
+                i.invoice_number,
+                TRIM(COALESCE(c.first_name || ' ' || c.last_name, c.first_name, c.last_name)) AS client_name,
+                c.email AS client_email,
+                i.outstanding_balance AS amount,
+                i.currency,
+                i.due_date
+            FROM invoices i
+            LEFT JOIN contacts c ON c.id = i.client_id AND c.is_deleted = false
+            WHERE i.tenant_id = @TenantId
+              AND i.is_deleted = false
+              AND i.id = ANY(@Ids)
+            """,
+            new { TenantId = tenantId, Ids = request.InvoiceIds.ToArray() });
+
+        int sent = 0;
+        foreach (var r in rows)
+        {
+            if (string.IsNullOrWhiteSpace(r.ClientEmail)) continue;
+
+            var dueDateStr = r.DueDate.HasValue
+                ? r.DueDate.Value.ToString("MMMM d, yyyy")
+                : "N/A";
+
+            await emailService.SendAsync(new EmailMessage(
+                To: r.ClientEmail,
+                Subject: $"Payment Reminder: Invoice {r.InvoiceNumber}",
+                HtmlBody: $"""
+                    <p>Dear {r.ClientName ?? "Valued Client"},</p>
+                    <p>This is a friendly reminder that invoice <strong>{r.InvoiceNumber}</strong>
+                    for <strong>{r.Currency} {r.Amount:N2}</strong> was due on <strong>{dueDateStr}</strong>
+                    and remains outstanding.</p>
+                    <p>Please arrange payment at your earliest convenience.</p>
+                    <p>Thank you.</p>
+                    """), cancellationToken);
+            sent++;
+        }
+
+        return Ok(new { sent });
+    }
+
+    private record ArAgingRaw(
+        Guid InvoiceId,
+        string InvoiceNumber,
+        string? ClientName,
+        DateTimeOffset IssuedDate,
+        DateTimeOffset? DueDate,
+        string Currency,
+        decimal Amount,
+        int DaysOverdue);
+
+    // ── Consolidated P&L ─────────────────────────────────────────────────────
 
     private async Task<IEnumerable<PlLineRaw>> QueryPLLinesAsync(Guid tenantId, DateTimeOffset from, DateTimeOffset to)
     {

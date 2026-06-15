@@ -61,7 +61,7 @@ public class ActivityFeedBddTests
     private sealed class StubActivityRepository(IEnumerable<ActivityItemDto> items) : IDashboardRepository
     {
         public Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken ct = default)
-            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0));
+            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0, 0m));
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<RevenueTrendPointDto>());
@@ -76,7 +76,7 @@ public class ActivityFeedBddTests
     private sealed class LiveActivityRepository(Func<IEnumerable<ActivityItemDto>> factory) : IDashboardRepository
     {
         public Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken ct = default)
-            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0));
+            => Task.FromResult(new DashboardSummaryDto(0, 0, 0, 0, 0, 0, 0m));
 
         public Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<RevenueTrendPointDto>());

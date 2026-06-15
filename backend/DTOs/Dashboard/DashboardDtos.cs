@@ -6,7 +6,8 @@ public record DashboardSummaryDto(
     long OverdueCentavos,
     int OverdueCount,
     int PaidMtd,
-    int ClientCount);
+    int ClientCount,
+    decimal OutstandingTotal);
 
 public record OverdueAlertDto(
     Guid InvoiceId,
