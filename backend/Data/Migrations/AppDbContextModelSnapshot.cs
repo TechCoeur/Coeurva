@@ -389,6 +389,10 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
                     b.Property<Guid>("ChartOfAccountId")
                         .HasColumnType("uuid")
                         .HasColumnName("chart_of_account_id");
@@ -401,9 +405,17 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("credit");
 
+                    b.Property<long>("CreditAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("credit_amount");
+
                     b.Property<decimal>("Debit")
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("debit");
+
+                    b.Property<long>("DebitAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("debit_amount");
 
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
