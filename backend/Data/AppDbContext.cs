@@ -153,9 +153,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.TenantId).HasColumnName("tenant_id");
             entity.Property(e => e.JournalEntryId).HasColumnName("journal_entry_id");
             entity.Property(e => e.ChartOfAccountId).HasColumnName("chart_of_account_id");
+            entity.Property(e => e.AccountId).HasColumnName("account_id");
             entity.Property(e => e.SubAccountId).HasColumnName("sub_account_id");
             entity.Property(e => e.Debit).HasColumnName("debit").HasColumnType("numeric(18,2)");
             entity.Property(e => e.Credit).HasColumnName("credit").HasColumnType("numeric(18,2)");
+            entity.Property(e => e.DebitAmount).HasColumnName("debit_amount");
+            entity.Property(e => e.CreditAmount).HasColumnName("credit_amount");
             entity.Property(e => e.Description).HasColumnName("description");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasDefaultValue(false);
             entity.Property(e => e.DeletedAt).HasColumnName("deleted_at");

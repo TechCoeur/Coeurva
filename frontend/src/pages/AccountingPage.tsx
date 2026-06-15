@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../components/layout/AppShell'
+import { apiClient } from '../services/apiClient'
 
 interface JournalEntry {
   id: string
@@ -13,14 +15,13 @@ interface JournalEntry {
 }
 
 export function AccountingPage() {
+  const navigate = useNavigate()
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const apiUrl = import.meta.env.VITE_API_URL as string
-    fetch(`${apiUrl}/journal-entries`, { credentials: 'include' })
-      .then(r => r.ok ? r.json() : [])
-      .then(setEntries)
+    apiClient.get<{ items: JournalEntry[] }>('/journal-entries')
+      .then(r => setEntries(r.data.items))
       .catch(() => setEntries([]))
       .finally(() => setLoading(false))
   }, [])
@@ -34,8 +35,8 @@ export function AccountingPage() {
           <div className="page-subtitle">Double-entry bookkeeping</div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-secondary btn-sm">Export CSV</button>
-          <button className="btn btn-primary btn-sm">
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/accounting/ledger')}>General Ledger</button>
+          <button className="btn btn-primary btn-sm" onClick={() => navigate('/accounting/new')}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             Add journal entry
           </button>

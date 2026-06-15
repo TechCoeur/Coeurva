@@ -5,10 +5,31 @@ using Dapper;
 
 namespace Coeurva.Api.Repositories;
 
+public record JournalEntryWithLines(
+    JournalEntry Entry,
+    IReadOnlyList<JournalEntryLineDetail> Lines);
+
+public record JournalEntryLineDetail(
+    Guid Id,
+    Guid AccountId,
+    string AccountCode,
+    string AccountName,
+    long DebitAmount,
+    long CreditAmount,
+    string? Description);
+
+public record PagedJournalEntries(
+    IReadOnlyList<JournalEntry> Items,
+    int Total,
+    int Page,
+    int Limit);
+
 public interface IJournalEntryRepository
 {
     Task<JournalEntry> InsertAsync(JournalEntry entry, CancellationToken cancellationToken = default);
     Task<IEnumerable<JournalEntry>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
+    Task<PagedJournalEntries> GetPagedAsync(Guid tenantId, DateOnly? dateFrom, DateOnly? dateTo, string? referenceType, int page, int limit, CancellationToken cancellationToken = default);
+    Task<JournalEntryWithLines?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
@@ -82,6 +103,89 @@ public class JournalEntryRepository(DapperContext dapperContext, IChainHashServi
 
         return await connection.QueryAsync<JournalEntry>(sql,
             new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
+    }
+
+    public async Task<PagedJournalEntries> GetPagedAsync(
+        Guid tenantId,
+        DateOnly? dateFrom,
+        DateOnly? dateTo,
+        string? referenceType,
+        int page,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var subAccountFilter = tenantContext.ActiveSubAccountId.HasValue
+            ? "AND (sub_account_id = @SubAccountId OR sub_account_id IS NULL)"
+            : string.Empty;
+
+        var dateSql = dateFrom.HasValue  ? "AND entry_date >= @DateFrom" : string.Empty;
+        dateSql    += dateTo.HasValue    ? " AND entry_date <= @DateTo"  : string.Empty;
+        var refSql  = !string.IsNullOrEmpty(referenceType)
+            ? "AND reference_type = @ReferenceType"
+            : string.Empty;
+
+        var where = $"WHERE tenant_id = @TenantId AND is_deleted = false {subAccountFilter} {dateSql} {refSql}";
+
+        var countSql = $"SELECT COUNT(*) FROM journal_entries {where}";
+        var itemsSql = $"""
+            SELECT * FROM journal_entries
+            {where}
+            ORDER BY entry_date DESC, created_at DESC
+            LIMIT @Limit OFFSET @Offset
+            """;
+
+        var p = new
+        {
+            TenantId      = tenantId,
+            SubAccountId  = tenantContext.ActiveSubAccountId,
+            DateFrom      = dateFrom.HasValue ? dateFrom.Value.ToDateTime(TimeOnly.MinValue) : (DateTime?)null,
+            DateTo        = dateTo.HasValue   ? dateTo.Value.ToDateTime(TimeOnly.MinValue)   : (DateTime?)null,
+            ReferenceType = referenceType,
+            Limit         = limit,
+            Offset        = (page - 1) * limit
+        };
+
+        var total = await connection.ExecuteScalarAsync<int>(countSql, p);
+        var items = (await connection.QueryAsync<JournalEntry>(itemsSql, p)).AsList();
+
+        return new PagedJournalEntries(items, total, page, limit);
+    }
+
+    public async Task<JournalEntryWithLines?> GetByIdWithLinesAsync(
+        Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var entry = await connection.QuerySingleOrDefaultAsync<JournalEntry>(
+            """
+            SELECT * FROM journal_entries
+            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+            """,
+            new { Id = id, TenantId = tenantId });
+
+        if (entry is null) return null;
+
+        var lines = await connection.QueryAsync<JournalEntryLineDetail>(
+            """
+            SELECT
+                jel.id            AS Id,
+                coa.id            AS AccountId,
+                coa.account_code  AS AccountCode,
+                coa.account_name  AS AccountName,
+                jel.debit_amount  AS DebitAmount,
+                jel.credit_amount AS CreditAmount,
+                jel.description   AS Description
+            FROM journal_entry_lines jel
+            JOIN chart_of_accounts  coa ON coa.id = jel.account_id
+            WHERE jel.journal_entry_id = @JournalEntryId
+              AND jel.is_deleted = false
+            ORDER BY jel.created_at
+            """,
+            new { JournalEntryId = id });
+
+        return new JournalEntryWithLines(entry, lines.AsList());
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)

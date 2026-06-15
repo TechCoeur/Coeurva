@@ -17,6 +17,9 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { InvoicesPage } from './pages/InvoicesPage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
+import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
+import { JournalEntryDetail } from './pages/accounting/JournalEntryDetail'
+import { GeneralLedger } from './pages/accounting/GeneralLedger'
 import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { TeamPage } from './pages/TeamPage'
@@ -79,6 +82,9 @@ export default function App() {
           <Route path="/invoices" element={<InvoicesPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
+          <Route path="/accounting/new" element={<NewJournalEntry />} />
+          <Route path="/accounting/ledger" element={<GeneralLedger />} />
+          <Route path="/accounting/:id" element={<JournalEntryDetail />} />
 
           <Route
             path="/reports"
