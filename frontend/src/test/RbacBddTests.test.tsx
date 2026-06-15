@@ -42,7 +42,7 @@ vi.mock('../contexts/AuthContext', () => ({
   useAuth: mockUseAuth,
 }))
 
-vi.mock('../hooks/usePermissions', async (importOriginal) => {
+vi.mock('../hooks/usePermissions', async () => {
   // Re-implement usePermissions against the mocked useAuth so logic stays real
   const { useAuth } = await import('../contexts/AuthContext')
 
