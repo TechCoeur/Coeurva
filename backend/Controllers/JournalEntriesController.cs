@@ -66,7 +66,7 @@ public class JournalEntriesController(
     }
 
     [HttpPost]
-    [Authorize(Policy = Policies.FinanceAccess)]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
     public async Task<IActionResult> Create(
         [FromBody] CreateJournalEntryRequest request,
         CancellationToken cancellationToken = default)

@@ -29,6 +29,12 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
+const { mockApiGet } = vi.hoisted(() => ({ mockApiGet: vi.fn() }))
+
+vi.mock('../services/apiClient', () => ({
+  apiClient: { get: mockApiGet },
+}))
+
 vi.mock('../components/layout/AppShell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
@@ -60,10 +66,9 @@ const manualEntry = {
 }
 
 function mockFetch(entries: unknown[]) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-    ok: true,
-    json: () => Promise.resolve(entries),
-  }))
+  mockApiGet.mockResolvedValue({
+    data: { items: entries, total: entries.length, page: 1, limit: 20 },
+  })
 }
 
 function renderPage() {
@@ -144,7 +149,6 @@ describe('Scenario 2 — Payment receipt generates Cash debit (pure arithmetic)'
 
 describe('Scenario 3 — Auto-generated entries are read-only in the UI', () => {
   beforeEach(() => vi.clearAllMocks())
-  afterEach(() => vi.unstubAllGlobals())
 
   it('auto-generated entry renders no clickable edit link', async () => {
     mockFetch([autoEntry])
