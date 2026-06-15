@@ -17,6 +17,7 @@
  *   Then the bar shows ₱50,000 (paid only)
  */
 
+import React from 'react'
 import { render, screen, act } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { RevenueChart } from '../components/dashboard/RevenueChart'
@@ -28,8 +29,6 @@ import { RevenueChart } from '../components/dashboard/RevenueChart'
 // assertions target rendered content, not SVG internals.
 
 vi.mock('recharts', () => {
-  const React = require('react')
-
   const ResponsiveContainer = ({ children }: { children: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': 'responsive-container' }, children)
 

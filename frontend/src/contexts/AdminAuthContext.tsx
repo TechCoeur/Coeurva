@@ -77,6 +77,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAdminAuth() {
   const ctx = useContext(AdminAuthContext)
   if (!ctx) throw new Error('useAdminAuth must be used within AdminAuthProvider')

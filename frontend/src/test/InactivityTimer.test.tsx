@@ -7,7 +7,6 @@
  * Scenario: Login page shows inactivity expiry banner
  */
 import { act, render, screen, renderHook } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { useInactivityTimer } from '../hooks/useInactivityTimer'

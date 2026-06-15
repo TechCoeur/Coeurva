@@ -262,7 +262,6 @@ describe('Scenario 2 — Clicking an activity navigates to the record', () => {
     stubApiSuccess()
     const user = userEvent.setup()
 
-    let navigatedTo = ''
     render(
       <MemoryRouter initialEntries={['/']}>
         <ActivityFeed />
@@ -272,7 +271,7 @@ describe('Scenario 2 — Clicking an activity navigates to the record', () => {
     await waitFor(() => screen.getByText('Invoice INV-2026-0015 marked sent'))
 
     const link = screen.getByText('Invoice INV-2026-0015 marked sent').closest('a')!
-    navigatedTo = link.getAttribute('href') ?? ''
+    const navigatedTo = link.getAttribute('href') ?? ''
 
     await act(async () => {
       await user.click(link)

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 
@@ -11,12 +11,12 @@ export function useInactivityTimer() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const warningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
     if (warningTimerRef.current) clearTimeout(warningTimerRef.current)
-  }
+  }, [])
 
-  const resetTimer = () => {
+  const resetTimer = useCallback(() => {
     clearTimers()
     setShowWarning(false)
 
@@ -28,11 +28,11 @@ export function useInactivityTimer() {
       await supabase.auth.signOut()
       navigate('/login?reason=inactivity', { replace: true })
     }, INACTIVITY_LIMIT_MS)
-  }
+  }, [clearTimers, navigate])
 
-  const stayLoggedIn = () => {
+  const stayLoggedIn = useCallback(() => {
     resetTimer()
-  }
+  }, [resetTimer])
 
   useEffect(() => {
     const events = ['mousemove', 'keydown', 'click', 'scroll']
@@ -43,7 +43,7 @@ export function useInactivityTimer() {
       clearTimers()
       events.forEach(e => document.removeEventListener(e, resetTimer))
     }
-  }, [])
+  }, [resetTimer, clearTimers])
 
   return { showWarning, stayLoggedIn, warningThresholdMs: WARNING_THRESHOLD_MS }
 }

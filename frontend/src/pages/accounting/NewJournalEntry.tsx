@@ -33,11 +33,6 @@ function parseCentavos(v: string): number {
   return isNaN(n) ? 0 : Math.round(n * 100)
 }
 
-function formatAmount(centavos: number) {
-  if (centavos === 0) return ''
-  return (centavos / 100).toFixed(2)
-}
-
 export function NewJournalEntry() {
   const navigate = useNavigate()
 

@@ -28,7 +28,7 @@ export function RequireRole({ action, children, roles, message }: RequireRolePro
     if (allowed === false) {
       toast.error(message ?? "You don't have permission to access that page.")
     }
-  }, [allowed, message])
+  }, [allowed, message, toast])
 
   if (loading || allowed === null) return null
   if (!allowed) return <Navigate to="/dashboard" replace />

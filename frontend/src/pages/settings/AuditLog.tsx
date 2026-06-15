@@ -126,6 +126,7 @@ export function AuditLogPage() {
     }
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(1) }, [tenant?.slug])
 
   function applyFilters() {

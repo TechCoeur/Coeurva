@@ -106,6 +106,7 @@ export function TeamSettingsPage() {
   useEffect(() => {
     loadInvitations()
     loadMembers()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tenant?.slug])
 
   const onInvite = async (values: InviteForm) => {

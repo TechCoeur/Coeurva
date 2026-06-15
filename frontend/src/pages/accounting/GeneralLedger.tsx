@@ -48,13 +48,16 @@ export function GeneralLedger() {
 
   // Compute running balance client-side (entries already ordered by date asc from API)
   const debitNormal = data?.accountType === 'asset' || data?.accountType === 'expense'
-  let runningBalance = 0
-  const rows = (data?.entries ?? []).map(e => {
-    runningBalance += debitNormal
-      ? e.debitAmount - e.creditAmount
-      : e.creditAmount - e.debitAmount
-    return { ...e, runningBalance }
-  })
+  const rows = (data?.entries ?? []).reduce<Array<LedgerEntry & { runningBalance: number }>>(
+    (acc, e) => {
+      const prev = acc.length > 0 ? acc[acc.length - 1].runningBalance : 0
+      const runningBalance = prev + (debitNormal
+        ? e.debitAmount - e.creditAmount
+        : e.creditAmount - e.debitAmount)
+      return [...acc, { ...e, runningBalance }]
+    },
+    [],
+  )
 
   return (
     <AppShell title="Accounting" subtitle="General ledger">

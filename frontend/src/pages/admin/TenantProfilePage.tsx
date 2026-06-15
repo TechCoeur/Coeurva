@@ -519,6 +519,7 @@ function ActivityTab({ tenantId, session }: { tenantId: string; session: { acces
       .finally(() => setLoading(false))
   }
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(page) }, [tenantId, session, page, filterAction, filterEntityType, filterFrom, filterTo])
 
   const applyFilters = () => { setPage(1); load(1) }
