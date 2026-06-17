@@ -160,6 +160,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
+            OnAuthenticationFailed = ctx =>
+            {
+                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
+                log.LogError(ctx.Exception, "JWT authentication failed: {Message}", ctx.Exception.Message);
+                return Task.CompletedTask;
+            },
             OnForbidden = ctx =>
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
