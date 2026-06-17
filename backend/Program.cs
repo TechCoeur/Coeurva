@@ -325,12 +325,13 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
     }
 });
 
-// Auth runs before tenant so the JWT claim is available if needed later
+// Auth pipeline: authenticate → resolve tenant → add role claim → authorize
+// TenantMiddleware and RoleMiddleware must run BEFORE UseAuthorization so that
+// the TenantRole claim exists when policy handlers evaluate the request.
 app.UseAuthentication();
-app.UseAuthorization();
-
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<RoleMiddleware>();
+app.UseAuthorization();
 
 // Hangfire dashboard — basic-auth protected, no tenant/role middleware applies
 app.UseHangfireDashboard("/hangfire", new DashboardOptions
