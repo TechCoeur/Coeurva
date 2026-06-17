@@ -36,7 +36,16 @@ public class OAuthTenantService(
 
         await db.SaveChangesAsync();
 
-        await coaSeeder.SeedAsync(tenantId);
+        try
+        {
+            await coaSeeder.SeedAsync(tenantId);
+        }
+        catch (Exception ex)
+        {
+            // CoA seeding is best-effort — tenant creation must not fail because of it.
+            // The user can set up their chart of accounts manually if seeding failed.
+            logger.LogError(ex, "CoA seeding failed for tenant {TenantId}; tenant was still created", tenantId);
+        }
 
         logger.LogInformation(
             "Tenant {TenantId} created via OAuth for owner {OwnerId}", tenantId, ownerId);
