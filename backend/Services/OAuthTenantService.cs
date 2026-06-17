@@ -10,7 +10,7 @@ public class OAuthTenantService(
     IChartOfAccountsSeeder coaSeeder,
     ILogger<OAuthTenantService> logger) : IOAuthTenantService
 {
-    public async Task<(bool IsNew, Guid TenantId, bool OnboardingCompleted, string Slug)> EnsureTenantAsync(Guid ownerId, string displayName)
+    public async Task<(bool IsNew, Guid TenantId, bool OnboardingCompleted, string Slug)> EnsureTenantAsync(Guid ownerId, string displayName, string email)
     {
         var existing = await db.Tenants
             .AsNoTracking()
@@ -21,8 +21,24 @@ public class OAuthTenantService(
         if (existing is not null)
             return (IsNew: false, TenantId: existing.Id, OnboardingCompleted: existing.OnboardingCompleted, Slug: existing.Slug);
 
+        var now      = DateTime.UtcNow;
         var tenantId = Guid.NewGuid();
         var slug     = GenerateSlug(displayName, tenantId);
+
+        // Upsert user record so tenant_users FK is satisfied.
+        var existingUser = await db.Set<User>().FindAsync(ownerId);
+        if (existingUser is null)
+        {
+            db.Set<User>().Add(new User
+            {
+                Id        = ownerId,
+                Email     = email,
+                FullName  = displayName,
+                IsActive  = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+            });
+        }
 
         db.Tenants.Add(new Tenant
         {
@@ -40,6 +56,15 @@ public class OAuthTenantService(
             UserId   = ownerId,
             TenantId = tenantId,
             Role     = Role.Owner,
+        });
+
+        db.Set<TenantUser>().Add(new TenantUser
+        {
+            Id       = Guid.NewGuid(),
+            UserId   = ownerId,
+            TenantId = tenantId,
+            Role     = Role.Owner,
+            IsActive = true,
         });
 
         await db.SaveChangesAsync();

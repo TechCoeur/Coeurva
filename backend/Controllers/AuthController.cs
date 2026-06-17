@@ -125,7 +125,7 @@ public class AuthController(
         if (!Guid.TryParse(userIdStr, out var userId))
             return Unauthorized();
 
-        var (isNew, tenantId, onboardingCompleted, slug) = await oauthTenantService.EnsureTenantAsync(userId, name);
+        var (isNew, tenantId, onboardingCompleted, slug) = await oauthTenantService.EnsureTenantAsync(userId, name, email ?? "");
         return Ok(new EnsureTenantResponse(IsNew: isNew, TenantId: tenantId, OnboardingCompleted: onboardingCompleted, Slug: slug));
     }
 }
