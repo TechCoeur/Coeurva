@@ -67,8 +67,27 @@ export function AuthCallbackPage() {
   }, [navigate])
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
-      <p style={{ color: '#5f6368' }}>Completing sign-in…</p>
+    <div style={{
+      minHeight: '100vh',
+      background: '#F7F4F2',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 20,
+    }}>
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <circle cx="20" cy="20" r="17" stroke="#E0DAD8" strokeWidth="3" />
+        <circle cx="20" cy="20" r="17" stroke="#14408C" strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray="26 80"
+          style={{ transformOrigin: '50% 50%', animation: 'spin 0.9s linear infinite' }} />
+      </svg>
+      <div style={{ textAlign: 'center' }}>
+        <p style={{ fontSize: 15, fontWeight: 600, color: '#1C1C2A', margin: 0 }}>Completing sign-in…</p>
+        <p style={{ fontSize: 12, color: '#8A8480', margin: '4px 0 0' }}>This will only take a moment.</p>
+      </div>
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   )
 }
