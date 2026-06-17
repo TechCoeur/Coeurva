@@ -299,9 +299,9 @@ export function ArAgingPage() {
                 />
                 <YAxis type="category" dataKey="name" hide />
                 <Tooltip
-                  formatter={(value: number, name: string) => [
-                    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value),
-                    name,
+                  formatter={(value) => [
+                    new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(Number(value)),
+                    '',
                   ]}
                 />
                 <Legend iconType="square" iconSize={10} wrapperStyle={{ fontSize: 11 }} />

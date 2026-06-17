@@ -191,7 +191,7 @@ export function Reconciliation() {
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
-    <AppShell>
+    <AppShell title="Bank Reconciliation">
       <div className="p-6 max-w-7xl mx-auto space-y-6">
         <h1 className="text-2xl font-semibold text-gray-900">Bank Reconciliation</h1>
 
