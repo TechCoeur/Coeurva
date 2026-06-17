@@ -26,11 +26,12 @@ public class OnboardingController(
 
         var rows = await conn.ExecuteAsync("""
             UPDATE tenants
-               SET name              = @Name,
-                   business_type     = @BusinessType,
-                   default_currency  = @Currency,
-                   timezone          = @Timezone,
-                   updated_at        = @Now
+               SET name                 = @Name,
+                   business_type        = @BusinessType,
+                   default_currency     = @Currency,
+                   timezone             = @Timezone,
+                   onboarding_completed = TRUE,
+                   updated_at           = @Now
              WHERE owner_id = @OwnerId
             """,
             new

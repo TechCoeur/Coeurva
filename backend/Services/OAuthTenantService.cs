@@ -10,16 +10,16 @@ public class OAuthTenantService(
     IChartOfAccountsSeeder coaSeeder,
     ILogger<OAuthTenantService> logger) : IOAuthTenantService
 {
-    public async Task<(bool IsNew, Guid TenantId)> EnsureTenantAsync(Guid ownerId, string displayName)
+    public async Task<(bool IsNew, Guid TenantId, bool OnboardingCompleted)> EnsureTenantAsync(Guid ownerId, string displayName)
     {
-        var existingId = await db.Tenants
+        var existing = await db.Tenants
             .AsNoTracking()
             .Where(t => t.OwnerId == ownerId)
-            .Select(t => (Guid?)t.Id)
+            .Select(t => new { t.Id, t.OnboardingCompleted })
             .FirstOrDefaultAsync();
 
-        if (existingId.HasValue)
-            return (IsNew: false, TenantId: existingId.Value);
+        if (existing is not null)
+            return (IsNew: false, TenantId: existing.Id, OnboardingCompleted: existing.OnboardingCompleted);
 
         var tenantId = Guid.NewGuid();
         var slug     = GenerateSlug(displayName, tenantId);
@@ -41,7 +41,7 @@ public class OAuthTenantService(
         logger.LogInformation(
             "Tenant {TenantId} created via OAuth for owner {OwnerId}", tenantId, ownerId);
 
-        return (IsNew: true, TenantId: tenantId);
+        return (IsNew: true, TenantId: tenantId, OnboardingCompleted: false);
     }
 
     /// <summary>
