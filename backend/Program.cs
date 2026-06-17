@@ -166,6 +166,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = ctx =>
+            {
+                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
+                var auth = ctx.Request.Headers.Authorization.ToString();
+                log.LogWarning("JWT OnMessageReceived: Authorization = {Auth}",
+                    string.IsNullOrEmpty(auth) ? "(missing)" : auth[..Math.Min(30, auth.Length)] + "…");
+                return Task.CompletedTask;
+            },
             OnAuthenticationFailed = ctx =>
             {
                 var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
