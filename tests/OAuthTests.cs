@@ -27,7 +27,7 @@ public class OAuthTests
     }
 
     private static OAuthTenantService CreateService(AppDbContext db) =>
-        new(db, NullLogger<OAuthTenantService>.Instance);
+        new(db, new NoOpCoaSeeder(), NullLogger<OAuthTenantService>.Instance);
 
     // ── Scenario 1: New user — tenant is created ──────────────────────────────
 
@@ -191,4 +191,11 @@ public class OAuthTests
         var slug = OAuthTenantService.GenerateSlug(longName, Guid.NewGuid());
         Assert.True(slug.Length <= 67);
     }
+}
+
+/// <summary>No-op seeder used by OAuthTests which run against an in-memory DB.</summary>
+file sealed class NoOpCoaSeeder : IChartOfAccountsSeeder
+{
+    public Task SeedAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

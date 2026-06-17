@@ -107,6 +107,7 @@ builder.Services.AddHttpClient<TeamController>();
 
 // OAuth tenant service — resolves or creates the tenant for OAuth sign-ins
 builder.Services.AddScoped<IOAuthTenantService, OAuthTenantService>();
+builder.Services.AddScoped<IChartOfAccountsSeeder, ChartOfAccountsSeeder>();
 
 // Storage service — uses HttpClient to call Supabase Storage
 builder.Services.AddHttpClient<IStorageService, StorageService>();

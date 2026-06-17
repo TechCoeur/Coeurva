@@ -23,7 +23,7 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    apiClient.get<ChartOfAccount[]>('/chart-of-accounts')
+    apiClient.get<ChartOfAccount[]>('/chart-of-accounts', { params: { isActive: true } })
       .then(r => setAccounts(r.data))
       .catch(() => setAccounts([]))
   }, [])

@@ -5,7 +5,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coeurva.Api.Services;
 
-public class OAuthTenantService(AppDbContext db, ILogger<OAuthTenantService> logger) : IOAuthTenantService
+public class OAuthTenantService(
+    AppDbContext db,
+    IChartOfAccountsSeeder coaSeeder,
+    ILogger<OAuthTenantService> logger) : IOAuthTenantService
 {
     public async Task<(bool IsNew, Guid TenantId)> EnsureTenantAsync(Guid ownerId, string displayName)
     {
@@ -32,6 +35,8 @@ public class OAuthTenantService(AppDbContext db, ILogger<OAuthTenantService> log
         });
 
         await db.SaveChangesAsync();
+
+        await coaSeeder.SeedAsync(tenantId);
 
         logger.LogInformation(
             "Tenant {TenantId} created via OAuth for owner {OwnerId}", tenantId, ownerId);
