@@ -152,16 +152,24 @@ var signingKeys = jwks.GetSigningKeys();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Disable automatic JWKS refresh — we loaded keys at startup.
+        // Without this, the handler makes a slow outbound call on every
+        // kid-miss, causing 700 ms latency and silent 401s on Render.
+        options.ConfigurationManager = null;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys        = signingKeys,
+            IssuerSigningKeyResolver = (_, _, kid, _) =>
+                signingKeys.Where(k => k.KeyId == kid),
             ValidateIssuer           = true,
             ValidIssuer              = $"{supabaseUrl}/auth/v1",
             ValidateAudience         = true,
             ValidAudience            = "authenticated",
             ValidateLifetime         = true,
-            ClockSkew                = TimeSpan.FromSeconds(30)
+            ClockSkew                = TimeSpan.FromSeconds(30),
+            // Preserve claim names as-is from the JWT (don't remap sub → NameIdentifier)
+            MapInboundClaims         = false,
         };
 
         options.Events = new JwtBearerEvents
@@ -172,6 +180,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var auth = ctx.Request.Headers.Authorization.ToString();
                 log.LogWarning("JWT OnMessageReceived: Authorization = {Auth}",
                     string.IsNullOrEmpty(auth) ? "(missing)" : auth[..Math.Min(30, auth.Length)] + "…");
+                return Task.CompletedTask;
+            },
+            OnTokenValidated = ctx =>
+            {
+                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
+                var sub = ctx.Principal?.FindFirst("sub")?.Value ?? "(no sub claim)";
+                log.LogWarning("JWT OnTokenValidated: sub = {Sub}", sub);
                 return Task.CompletedTask;
             },
             OnAuthenticationFailed = ctx =>
