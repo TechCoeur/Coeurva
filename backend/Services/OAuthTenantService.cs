@@ -93,7 +93,8 @@ public class OAuthTenantService(
     public static string GenerateSlug(string name, Guid tenantId)
     {
         var suffix = Convert.ToBase64String(tenantId.ToByteArray())
-            .Replace("/", "").Replace("+", "").Replace("=", "")[..6];
+            .Replace("/", "").Replace("+", "").Replace("=", "")[..6]
+            .ToLowerInvariant();
 
         var slug = name.ToLowerInvariant();
         slug = Regex.Replace(slug, @"[^a-z0-9\s-]", "");
