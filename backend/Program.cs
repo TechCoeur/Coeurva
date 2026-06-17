@@ -140,16 +140,18 @@ builder.Services.AddHealthChecks()
 // JWT Bearer — validates Supabase-issued tokens
 var supabaseUrl = builder.Configuration["SUPABASE_URL"]
     ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
-var jwtSecret = builder.Configuration["SUPABASE_JWT_SECRET"]
-    ?? throw new InvalidOperationException("SUPABASE_JWT_SECRET is not configured.");
-
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Supabase uses asymmetric JWT signing (RS256) with rotating keys.
+        // Setting Authority causes the framework to fetch the public keys from
+        // {authority}/.well-known/jwks.json automatically and cache them.
+        options.Authority = $"{supabaseUrl}/auth/v1";
+        options.MetadataAddress = $"{supabaseUrl}/auth/v1/.well-known/openid-configuration";
+        options.RequireHttpsMetadata = true;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
             ValidateIssuer = true,
             ValidIssuer = $"{supabaseUrl}/auth/v1",
             ValidateAudience = true,
