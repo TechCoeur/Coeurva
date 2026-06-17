@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { apiClient } from '../../services/apiClient'
 
 interface ChartOfAccount {
@@ -20,7 +21,9 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const ref = useRef<HTMLDivElement>(null)
+  const [rect, setRect] = useState<DOMRect | null>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const dropdownRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     apiClient.get<ChartOfAccount[]>('/chart-of-accounts', { params: { isActive: true } })
@@ -28,16 +31,29 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
       .catch(() => setAccounts([]))
   }, [])
 
+  // Close on outside click
   useEffect(() => {
+    if (!open) return
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (
+        !buttonRef.current?.contains(target) &&
+        !dropdownRef.current?.contains(target)
+      ) {
         setOpen(false)
         setSearch('')
       }
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [])
+  }, [open])
+
+  // Recompute position whenever open changes
+  useLayoutEffect(() => {
+    if (open && buttonRef.current) {
+      setRect(buttonRef.current.getBoundingClientRect())
+    }
+  }, [open])
 
   const selected = accounts.find(a => a.id === value)
   const filtered = accounts.filter(a =>
@@ -46,8 +62,9 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
   )
 
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }}>
       <button
+        ref={buttonRef}
         type="button"
         disabled={disabled}
         onClick={() => { setOpen(o => !o); setSearch('') }}
@@ -60,20 +77,23 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
 
-      {open && (
-        <div style={{
-          position: 'absolute',
-          top: 'calc(100% + 4px)',
-          left: 0,
-          right: 0,
-          zIndex: 50,
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 8,
-          boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-          overflow: 'hidden',
-        }}>
-          <div style={{ padding: '8px 8px 0', borderBottom: '1px solid var(--border)' }}>
+      {open && rect && createPortal(
+        <div
+          ref={dropdownRef}
+          style={{
+            position: 'fixed',
+            top: rect.bottom + 4,
+            left: rect.left,
+            width: rect.width,
+            zIndex: 9999,
+            background: 'var(--surface, #fff)',
+            border: '1px solid var(--border)',
+            borderRadius: 8,
+            boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+            overflow: 'hidden',
+          }}
+        >
+          <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)' }}>
             <input
               autoFocus
               type="text"
@@ -83,8 +103,8 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
                 border: 'none',
                 outline: 'none',
                 background: 'transparent',
-                padding: '4px 4px 8px',
-                color: 'var(--text)',
+                color: 'var(--text, #1C1C2A)',
+                fontFamily: 'inherit',
               }}
               placeholder="Search accounts…"
               value={search}
@@ -93,7 +113,7 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
           </div>
           <div style={{ maxHeight: 240, overflowY: 'auto' }}>
             {filtered.length === 0 && (
-              <div style={{ padding: '12px 12px', color: 'var(--muted)', fontSize: 13 }}>No accounts found.</div>
+              <div style={{ padding: '12px', color: 'var(--muted)', fontSize: 13 }}>No accounts found.</div>
             )}
             {filtered.map(a => (
               <button
@@ -111,7 +131,8 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
                   cursor: 'pointer',
                   textAlign: 'left',
                   fontSize: 13,
-                  color: 'var(--text)',
+                  color: 'var(--text, #1C1C2A)',
+                  fontFamily: 'inherit',
                 }}
               >
                 <span className="mono" style={{ color: 'var(--muted)', fontSize: 11, minWidth: 48 }}>{a.accountCode}</span>
@@ -120,7 +141,8 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
               </button>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {error && <div className="field-error">{error}</div>}
