@@ -10,7 +10,8 @@ export function LoginPage() {
   const [checking, setChecking] = useState(true)
   const [showPwd, setShowPwd] = useState(false)
   const passwordUpdated = searchParams.get('message') === 'password-updated'
-  const sessionExpired = searchParams.get('reason') === 'inactivity'
+  const sessionExpired  = searchParams.get('reason') === 'inactivity'
+  const authFailed      = searchParams.get('error') === 'auth_failed'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -27,6 +28,11 @@ export function LoginPage() {
       <div className="auth-form-panel">
         <AuthMobileHeader />
         <div className="auth-card">
+          {authFailed && (
+            <div className="auth-warning-banner" role="alert">
+              Google sign-in failed. If you registered with email and password, please sign in that way. You can link your Google account from settings afterwards.
+            </div>
+          )}
           {sessionExpired && (
             <div className="auth-warning-banner" role="status">
               Your session expired due to inactivity. Please sign in again.
