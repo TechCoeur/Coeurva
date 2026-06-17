@@ -22,6 +22,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<TenantSubscription> TenantSubscriptions => Set<TenantSubscription>();
     public DbSet<TenantPlanHistory> TenantPlanHistories => Set<TenantPlanHistory>();
     public DbSet<TenantBillingTransaction> TenantBillingTransactions => Set<TenantBillingTransaction>();
+    public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

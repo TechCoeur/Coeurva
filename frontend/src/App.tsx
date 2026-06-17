@@ -20,6 +20,7 @@ import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
 import { JournalEntryDetail } from './pages/accounting/JournalEntryDetail'
 import { GeneralLedger } from './pages/accounting/GeneralLedger'
+import { Reconciliation } from './pages/accounting/Reconciliation'
 import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { ArAgingPage } from './pages/reports/ArAging'
@@ -86,6 +87,7 @@ export default function App() {
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />
           <Route path="/accounting/ledger" element={<GeneralLedger />} />
+          <Route path="/accounting/reconciliation" element={<Reconciliation />} />
           <Route path="/accounting/:id" element={<JournalEntryDetail />} />
 
           <Route
