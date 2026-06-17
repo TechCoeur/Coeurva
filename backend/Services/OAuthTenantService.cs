@@ -34,6 +34,14 @@ public class OAuthTenantService(
             IsActive        = true,
         });
 
+        db.Set<UserRole>().Add(new UserRole
+        {
+            Id       = Guid.NewGuid(),
+            UserId   = ownerId,
+            TenantId = tenantId,
+            Role     = Role.Owner,
+        });
+
         await db.SaveChangesAsync();
 
         try
