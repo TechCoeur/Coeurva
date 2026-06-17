@@ -55,7 +55,18 @@ export function AuthCallbackPage() {
 
         if (!res.ok) throw new Error(`ensure-tenant failed: ${res.status}`)
 
-        const { onboardingCompleted } = await res.json() as { isNew: boolean; tenantId: string; onboardingCompleted: boolean }
+        const { onboardingCompleted, tenantId, slug } = await res.json() as {
+          isNew: boolean; tenantId: string; onboardingCompleted: boolean; slug: string
+        }
+
+        // Persist slug so useTenant can resolve the tenant on any page after OAuth.
+        const existing = JSON.parse(localStorage.getItem('coeurva_tenant') ?? '{}')
+        localStorage.setItem('coeurva_tenant', JSON.stringify({
+          ...existing,
+          id: tenantId,
+          slug,
+        }))
+
         navigate(onboardingCompleted ? '/dashboard' : '/onboarding', { replace: true })
       } catch {
         // Fall back to onboarding on API error — safer than dashboard because
