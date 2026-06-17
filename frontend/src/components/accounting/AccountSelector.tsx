@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '../../services/apiClient'
 
 interface ChartOfAccount {
@@ -21,9 +20,7 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
   const [accounts, setAccounts] = useState<ChartOfAccount[]>([])
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({})
   const ref = useRef<HTMLDivElement>(null)
-  const buttonRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     apiClient.get<ChartOfAccount[]>('/chart-of-accounts', { params: { isActive: true } })
@@ -42,21 +39,6 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
     return () => document.removeEventListener('mousedown', handler)
   }, [])
 
-  const openDropdown = () => {
-    if (buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect()
-      setDropdownStyle({
-        position: 'fixed',
-        top: rect.bottom + 4,
-        left: rect.left,
-        width: rect.width,
-        zIndex: 9999,
-      })
-    }
-    setOpen(o => !o)
-    setSearch('')
-  }
-
   const selected = accounts.find(a => a.id === value)
   const filtered = accounts.filter(a =>
     a.accountCode.toLowerCase().includes(search.toLowerCase()) ||
@@ -66,10 +48,9 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <button
-        ref={buttonRef}
         type="button"
         disabled={disabled}
-        onClick={openDropdown}
+        onClick={() => { setOpen(o => !o); setSearch('') }}
         className={`form-input${error ? ' input-error' : ''}`}
         style={{ width: '100%', textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
       >
@@ -79,9 +60,13 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
 
-      {open && createPortal(
+      {open && (
         <div style={{
-          ...dropdownStyle,
+          position: 'absolute',
+          top: 'calc(100% + 4px)',
+          left: 0,
+          right: 0,
+          zIndex: 50,
           background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 8,
@@ -135,8 +120,7 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
               </button>
             ))}
           </div>
-        </div>,
-        document.body
+        </div>
       )}
 
       {error && <div className="field-error">{error}</div>}

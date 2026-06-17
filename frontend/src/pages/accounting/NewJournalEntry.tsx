@@ -100,16 +100,16 @@ export function NewJournalEntry() {
           </div>
         </div>
 
-        <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16 }}>
-          <div className="table-scroll">
+        <div className="card" style={{ padding: 0, marginBottom: 16, overflow: 'visible' }}>
+          <div className="table-scroll" style={{ borderRadius: 10, overflow: 'visible' }}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th style={{ width: '35%' }}>Account</th>
+                  <th style={{ width: '35%', borderRadius: '10px 0 0 0' }}>Account</th>
                   <th>Line description</th>
                   <th className="col-right" style={{ width: 130 }}>Debit (₱)</th>
                   <th className="col-right" style={{ width: 130 }}>Credit (₱)</th>
-                  <th style={{ width: 40 }}></th>
+                  <th style={{ width: 40, borderRadius: '0 10px 0 0' }}></th>
                 </tr>
               </thead>
               <tbody>
