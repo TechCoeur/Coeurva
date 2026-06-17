@@ -137,27 +137,31 @@ builder.Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("database", tags: ["ready"])
     .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"]);
 
-// JWT Bearer — validates Supabase-issued tokens
+// JWT Bearer — validates Supabase-issued tokens (ES256, asymmetric JWKS)
 var supabaseUrl = builder.Configuration["SUPABASE_URL"]
     ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
+
+// Fetch JWKS at startup so we have the signing keys before the first request.
+// This avoids silent metadata-discovery failures on Render's network.
+using var jwksHttp = new HttpClient();
+var jwksJson = await jwksHttp.GetStringAsync(
+    $"{supabaseUrl}/auth/v1/.well-known/jwks.json");
+var jwks        = new Microsoft.IdentityModel.Tokens.JsonWebKeySet(jwksJson);
+var signingKeys = jwks.GetSigningKeys();
+
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        // Supabase uses asymmetric JWT signing (RS256) with rotating keys.
-        // Setting Authority causes the framework to fetch the public keys from
-        // {authority}/.well-known/jwks.json automatically and cache them.
-        options.Authority = $"{supabaseUrl}/auth/v1";
-        options.MetadataAddress = $"{supabaseUrl}/auth/v1/.well-known/openid-configuration";
-        options.RequireHttpsMetadata = true;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
-            ValidateIssuer = true,
-            ValidIssuer = $"{supabaseUrl}/auth/v1",
-            ValidateAudience = true,
-            ValidAudience = "authenticated",
-            ValidateLifetime = true,
-            ClockSkew = TimeSpan.FromSeconds(30)
+            IssuerSigningKeys        = signingKeys,
+            ValidateIssuer           = true,
+            ValidIssuer              = $"{supabaseUrl}/auth/v1",
+            ValidateAudience         = true,
+            ValidAudience            = "authenticated",
+            ValidateLifetime         = true,
+            ClockSkew                = TimeSpan.FromSeconds(30)
         };
 
         options.Events = new JwtBearerEvents
