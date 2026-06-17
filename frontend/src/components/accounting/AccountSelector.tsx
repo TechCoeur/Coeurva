@@ -88,12 +88,19 @@ export function AccountSelector({ value, onChange, placeholder = 'Select account
           boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
           overflow: 'hidden',
         }}>
-          <div style={{ padding: '8px 8px 4px' }}>
+          <div style={{ padding: '8px 8px 0', borderBottom: '1px solid var(--border)' }}>
             <input
               autoFocus
               type="text"
-              className="form-input"
-              style={{ width: '100%', fontSize: 13 }}
+              style={{
+                width: '100%',
+                fontSize: 13,
+                border: 'none',
+                outline: 'none',
+                background: 'transparent',
+                padding: '4px 4px 8px',
+                color: 'var(--text)',
+              }}
               placeholder="Search accounts…"
               value={search}
               onChange={e => setSearch(e.target.value)}
