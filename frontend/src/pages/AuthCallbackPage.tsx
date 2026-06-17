@@ -12,9 +12,35 @@ export function AuthCallbackPage() {
     if (handled.current) return
     handled.current = true
 
+    // Supabase puts OAuth errors in the URL hash or query string before our
+    // JS runs. Capture them so we can show a specific message on the login page.
+    const urlParams = new URLSearchParams(
+      window.location.hash.startsWith('#')
+        ? window.location.hash.slice(1)
+        : window.location.search
+    )
+    const oauthError = urlParams.get('error')
+    const oauthErrorDesc = urlParams.get('error_description') ?? ''
+
+    if (oauthError) {
+      const isEmailConflict =
+        oauthErrorDesc.toLowerCase().includes('already registered') ||
+        oauthErrorDesc.toLowerCase().includes('already exists') ||
+        oauthErrorDesc.toLowerCase().includes('email') ||
+        oauthError === 'access_denied'
+      const code = isEmailConflict ? 'email_conflict' : 'auth_failed'
+      navigate(`/login?error=${code}`, { replace: true })
+      return
+    }
+
     supabase.auth.getSession().then(async ({ data, error }) => {
       if (error || !data.session) {
-        navigate('/login?error=auth_failed', { replace: true })
+        const isEmailConflict =
+          error?.message?.toLowerCase().includes('already registered') ||
+          error?.message?.toLowerCase().includes('already exists') ||
+          error?.message?.toLowerCase().includes('email')
+        const code = isEmailConflict ? 'email_conflict' : 'auth_failed'
+        navigate(`/login?error=${code}`, { replace: true })
         return
       }
 

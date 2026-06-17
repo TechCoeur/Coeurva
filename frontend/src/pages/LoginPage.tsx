@@ -12,6 +12,7 @@ export function LoginPage() {
   const passwordUpdated = searchParams.get('message') === 'password-updated'
   const sessionExpired  = searchParams.get('reason') === 'inactivity'
   const authFailed      = searchParams.get('error') === 'auth_failed'
+  const emailConflict   = searchParams.get('error') === 'email_conflict'
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -28,9 +29,14 @@ export function LoginPage() {
       <div className="auth-form-panel">
         <AuthMobileHeader />
         <div className="auth-card">
-          {authFailed && (
+          {emailConflict && (
             <div className="auth-warning-banner" role="alert">
-              Google sign-in failed. If you registered with email and password, please sign in that way. You can link your Google account from settings afterwards.
+              An account with this email already exists. Please sign in with your password below.
+            </div>
+          )}
+          {authFailed && !emailConflict && (
+            <div className="auth-warning-banner" role="alert">
+              Google sign-in failed. Please try again or sign in with your email and password.
             </div>
           )}
           {sessionExpired && (
