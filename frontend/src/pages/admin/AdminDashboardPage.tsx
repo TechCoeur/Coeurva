@@ -101,10 +101,6 @@ export function AdminDashboardPage() {
       <h1 className="text-xl font-semibold text-[#1C2A4A] font-['Quicksand'] mb-1">Dashboard</h1>
       <p className="text-sm text-slate-500 mb-6">Platform overview for the TechCoeur Support Portal.</p>
 
-      {error && (
-        <div className="admin-error-banner">{error}</div>
-      )}
-
       {/* Stat cards */}
       <div className="admin-stat-grid">
         {loading ? (
@@ -117,7 +113,15 @@ export function AdminDashboardPage() {
             <StatCard label={`New in ${monthName}`} value={stats.newTenantsThisMonth} accent="blue" />
             <StatCard label="Total Users" value={stats.totalUsers} />
           </>
-        ) : null}
+        ) : (
+          <>
+            <StatCard label="Total Tenants" value="—" />
+            <StatCard label="Active Tenants" value="—" />
+            <StatCard label="Suspended" value="—" />
+            <StatCard label={`New in ${monthName}`} value="—" />
+            <StatCard label="Total Users" value="—" />
+          </>
+        )}
       </div>
 
       {/* Recent tenants */}
