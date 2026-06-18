@@ -38,7 +38,7 @@ test.describe('Bank Reconciliation page', () => {
   })
 
   test('page renders the reconciliation heading', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /bank reconciliation/i })).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('heading', { name: /bank reconciliation/i }).first()).toBeVisible({ timeout: 10_000 })
   })
 })
 
