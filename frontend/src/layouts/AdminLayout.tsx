@@ -1,9 +1,23 @@
 import { useEffect, useState } from 'react'
+import type React from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
 import techcoeurMark from '../assets/TechCoeur.png'
 
-const navGroups = [
+interface NavItem {
+  to: string
+  label: string
+  icon: React.ReactNode
+  badgeKey?: 'errors'
+  matchPrefix?: string
+}
+
+interface NavGroup {
+  label: string
+  items: NavItem[]
+}
+
+const navGroups: NavGroup[] = [
   {
     label: 'OVERVIEW',
     items: [
