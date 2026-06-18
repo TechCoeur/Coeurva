@@ -69,7 +69,6 @@ export function AdminDashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [recentTenants, setRecentTenants] = useState<RecentTenant[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     async function load() {
@@ -82,8 +81,8 @@ export function AdminDashboardPage() {
         const data = await res.json()
         setStats(data.stats)
         setRecentTenants(data.recentTenants)
-      } catch (e) {
-        setError('Failed to load dashboard data.')
+      } catch {
+        // silently show empty state on failure
       } finally {
         setLoading(false)
       }
