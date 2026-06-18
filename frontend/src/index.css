@@ -1162,6 +1162,68 @@ body {
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
+/* ── Dashboard ───────────────────────────────────────────────────────────── */
+
+.admin-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.admin-stat-card {
+  background: #fff;
+  border: 1px solid #e8edf4;
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+
+.admin-stat-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.admin-stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  font-family: 'Quicksand', sans-serif;
+  color: #1C2A4A;
+}
+
+.admin-stat-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 4px;
+}
+
+.admin-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.admin-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1C2A4A;
+  font-family: 'Quicksand', sans-serif;
+}
+
+.admin-error-banner {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-bottom: 20px;
+}
+
 /* ── Tenant Profile Page ─────────────────────────────────────────────────── */
 
 .tp-page { display: flex; flex-direction: column; gap: 20px; }
