@@ -14,7 +14,7 @@ function useAdminBranding() {
     const prevFavicon = faviconEl?.href ?? null
 
     document.title = 'TechCoeur × Coeurva'
-    if (faviconEl) faviconEl.href = '/favicon-admin.svg'
+    if (faviconEl) faviconEl.href = '/favicon-techcoeur.png'
 
     return () => {
       document.title = prevTitle
