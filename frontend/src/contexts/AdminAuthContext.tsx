@@ -6,6 +6,22 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+
+function useAdminBranding() {
+  useEffect(() => {
+    const prevTitle = document.title
+    const faviconEl = document.querySelector<HTMLLinkElement>('link[rel~="icon"]')
+    const prevFavicon = faviconEl?.href ?? null
+
+    document.title = 'TechCoeur × Coeurva'
+    if (faviconEl) faviconEl.href = '/favicon-admin.svg'
+
+    return () => {
+      document.title = prevTitle
+      if (faviconEl && prevFavicon) faviconEl.href = prevFavicon
+    }
+  }, [])
+}
 import { supabase } from '../lib/supabase'
 import type { Session } from '@supabase/supabase-js'
 
@@ -34,6 +50,8 @@ function hasAdminClaim(session: Session): boolean {
 }
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
+  useAdminBranding()
+
   const [state, setState] = useState<AdminAuthState>({
     session: null,
     agentName: null,
