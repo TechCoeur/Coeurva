@@ -209,12 +209,7 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
                 tu.user_id              AS UserId,
                 pu.full_name            AS FullName,
                 pu.email                AS Email,
-                CASE tu.role
-                    WHEN 3 THEN 'Owner'
-                    WHEN 2 THEN 'Accountant'
-                    WHEN 1 THEN 'Staff'
-                    ELSE 'Viewer'
-                END                     AS Role,
+                tu.role                 AS Role,
                 tu.is_active            AS IsActive,
                 au.last_sign_in_at      AS LastLoginAt,
                 tu.created_at           AS CreatedAt
