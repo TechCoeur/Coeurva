@@ -96,7 +96,7 @@ export function TenantSearch() {
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
 
-  const truncateId = (id: string) => `${id.slice(0, 8)}…`
+  const truncateId = (id: string) => `…${id.slice(-8)}`
 
   return (
     <div className="admin-tenant-search">
