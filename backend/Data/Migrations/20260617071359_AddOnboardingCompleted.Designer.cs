@@ -605,7 +605,9 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnName("name");
 
                     b.Property<bool>("OnboardingCompleted")
-                        .HasColumnType("boolean");
+                        .HasDefaultValue(false)
+                        .HasColumnType("boolean")
+                        .HasColumnName("onboarding_completed");
 
                     b.Property<Guid?>("OwnerId")
                         .HasColumnType("uuid")

@@ -21,7 +21,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
 
         var monthStart = new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
 
-        var revenueMtdTask = connection.QueryAsync<(decimal Amount, string? Currency)>(
+        var revenueMtdRows = await connection.QueryAsync<(decimal Amount, string? Currency)>(
             """
             SELECT p.amount, NULL AS currency
             FROM payments p
@@ -31,7 +31,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId, MonthStart = monthStart });
 
-        var outstandingTask = connection.QueryAsync<(decimal Balance, string? Currency)>(
+        var outstandingRows = (await connection.QueryAsync<(decimal Balance, string? Currency)>(
             """
             SELECT i.outstanding_balance, i.currency
             FROM invoices i
@@ -39,9 +39,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND i.is_deleted = false
               AND i.status IN ('sent', 'viewed', 'overdue')
             """,
-            new { TenantId = tenantId });
+            new { TenantId = tenantId })).ToList();
 
-        var overdueTask = connection.QueryAsync<(decimal Balance, string? Currency)>(
+        var overdueRows = await connection.QueryAsync<(decimal Balance, string? Currency)>(
             """
             SELECT i.outstanding_balance, i.currency
             FROM invoices i
@@ -51,7 +51,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId });
 
-        var overdueCountTask = connection.ExecuteScalarAsync<int>(
+        var overdueCount = await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
             FROM invoices
@@ -61,7 +61,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId });
 
-        var paidMtdTask = connection.ExecuteScalarAsync<int>(
+        var paidMtd = await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
             FROM invoices
@@ -72,7 +72,7 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId, MonthStart = monthStart });
 
-        var clientCountTask = connection.ExecuteScalarAsync<int>(
+        var clientCount = await connection.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(DISTINCT client_id)
             FROM invoices
@@ -83,20 +83,17 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             """,
             new { TenantId = tenantId, MonthStart = monthStart });
 
-        await Task.WhenAll(revenueMtdTask, outstandingTask, overdueTask, overdueCountTask, paidMtdTask, clientCountTask);
-
-        var revenueMtd = (await revenueMtdTask).Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
-        var outstandingRows = (await outstandingTask).ToList();
+        var revenueMtd = revenueMtdRows.Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
         var outstanding = outstandingRows.Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
-        var overdue = (await overdueTask).Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
+        var overdue = overdueRows.Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
 
         return new DashboardSummaryDto(
             RevenueMtdCentavos: revenueMtd,
             OutstandingCentavos: outstanding,
             OverdueCentavos: overdue,
-            OverdueCount: await overdueCountTask,
-            PaidMtd: await paidMtdTask,
-            ClientCount: await clientCountTask,
+            OverdueCount: overdueCount,
+            PaidMtd: paidMtd,
+            ClientCount: clientCount,
             OutstandingTotal: outstandingRows.Sum(r => r.Balance));
     }
 

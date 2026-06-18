@@ -50,6 +50,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.Phone).HasColumnName("phone").HasMaxLength(30);
             entity.Property(e => e.ContactEmail).HasColumnName("contact_email").HasMaxLength(254);
             entity.Property(e => e.LogoUrl).HasColumnName("logo_url");
+            entity.Property(e => e.OnboardingCompleted).HasColumnName("onboarding_completed").HasDefaultValue(false);
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.Property(e => e.SuspensionReason).HasColumnName("suspension_reason");

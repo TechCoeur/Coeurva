@@ -30,7 +30,7 @@ public class OnboardingController(
                    business_type        = @BusinessType,
                    default_currency     = @Currency,
                    timezone             = @Timezone,
-                   "OnboardingCompleted" = TRUE,
+                   onboarding_completed  = TRUE,
                    updated_at           = @Now
              WHERE owner_id = @OwnerId
             """,
