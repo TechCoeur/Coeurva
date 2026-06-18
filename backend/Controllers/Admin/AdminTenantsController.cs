@@ -78,10 +78,10 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
     [HttpGet("tenants")]
     public async Task<IActionResult> SearchTenants([FromQuery] string? q)
     {
-        if (string.IsNullOrWhiteSpace(q))
-            return BadRequest(new { error = "Query parameter 'q' is required." });
-
-        var isUuid = Guid.TryParse(q, out var tenantId);
+        var isEmpty = string.IsNullOrWhiteSpace(q);
+        Guid tenantIdParsed = Guid.Empty;
+        var isUuid   = !isEmpty && Guid.TryParse(q, out tenantIdParsed);
+        var tenantId = isUuid ? tenantIdParsed : Guid.Empty;
 
         using var conn = dapperContext.CreateConnection();
 
@@ -100,7 +100,8 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
             LEFT JOIN public.tenant_users tu ON tu.tenant_id = t.id AND tu.is_active = true
             LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
             WHERE
-                (@IsUuid AND t.id = @TenantId)
+                @IsEmpty
+                OR (@IsUuid AND t.id = @TenantId)
                 OR (NOT @IsUuid AND (
                     t.name ILIKE @Pattern
                     OR u.email ILIKE @Pattern
@@ -111,9 +112,10 @@ public class AdminTenantsController(DapperContext dapperContext) : ControllerBas
             """,
             new
             {
-                IsUuid = isUuid,
-                TenantId = isUuid ? tenantId : Guid.Empty,
-                Pattern = $"%{q}%",
+                IsEmpty  = isEmpty,
+                IsUuid   = isUuid,
+                TenantId = tenantId,
+                Pattern  = $"%{q}%",
             });
 
         return Ok(results);

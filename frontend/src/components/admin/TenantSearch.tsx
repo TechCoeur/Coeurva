@@ -56,7 +56,7 @@ export function TenantSearch() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<TenantRow[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [searched, setSearched] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -64,21 +64,16 @@ export function TenantSearch() {
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
     const trimmed = query.trim()
-    if (!trimmed) {
-      setRows([])
-      setSearched(false)
-      setLoading(false)
-      return
-    }
+    const delay = trimmed ? 300 : 0
 
     setLoading(true)
     debounceRef.current = setTimeout(async () => {
       try {
         const token = session?.access_token
-        const res = await fetch(
-          `${import.meta.env.VITE_API_URL}/api/admin/tenants?q=${encodeURIComponent(trimmed)}`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        )
+        const url = trimmed
+          ? `${import.meta.env.VITE_API_URL}/api/admin/tenants?q=${encodeURIComponent(trimmed)}`
+          : `${import.meta.env.VITE_API_URL}/api/admin/tenants`
+        const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
         if (res.ok) {
           const data = await res.json()
           setRows(data)
@@ -91,7 +86,7 @@ export function TenantSearch() {
         setLoading(false)
         setSearched(true)
       }
-    }, 300)
+    }, delay)
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -146,7 +141,9 @@ export function TenantSearch() {
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="admin-table-empty">
-                    No tenants found for <strong>"{query}"</strong>
+                    {query.trim()
+                      ? <>No tenants found for <strong>"{query}"</strong></>
+                      : 'No tenants on the platform yet.'}
                   </td>
                 </tr>
               ) : (

@@ -11,13 +11,16 @@ public class TenantMiddleware(RequestDelegate next)
 
     public async Task InvokeAsync(HttpContext context, AppDbContext db, ITenantContext tenantContext)
     {
-        // Skip tenant resolution for public endpoints
+        // Skip tenant resolution for public endpoints and admin routes
         if (context.Request.Path.StartsWithSegments("/health") ||
             context.Request.Path.StartsWithSegments("/auth") ||
             context.Request.Path.StartsWithSegments("/api/auth") ||
             context.Request.Path.StartsWithSegments("/api/onboarding") ||
             context.Request.Path.StartsWithSegments("/api/email") ||
-            context.Request.Path.StartsWithSegments("/api/join"))
+            context.Request.Path.StartsWithSegments("/api/join") ||
+            context.Request.Path.StartsWithSegments("/api/admin") ||
+            context.Request.Path.StartsWithSegments("/admin") ||
+            context.Request.Path.StartsWithSegments("/hangfire"))
         {
             await next(context);
             return;
