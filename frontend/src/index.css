@@ -1194,6 +1194,188 @@ body {
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
+/* ── Onboard button ──────────────────────────────────────────────────────── */
+.admin-onboard-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: #14408C;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.admin-onboard-btn:hover { opacity: 0.88; }
+
+/* ── Admin modal ─────────────────────────────────────────────────────────── */
+.admin-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 200;
+  padding: 16px;
+}
+
+.admin-modal {
+  background: white;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.18);
+  padding: 28px;
+}
+
+.admin-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.admin-modal-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #1C2A4A;
+  margin: 0;
+}
+
+.admin-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0;
+  transition: color 0.12s, background 0.12s;
+}
+.admin-modal-close:hover { color: #475569; background: #f1f5f9; }
+
+.admin-modal-desc {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0 0 20px;
+  line-height: 1.5;
+}
+
+.admin-modal-row {
+  display: flex;
+  gap: 12px;
+}
+.admin-modal-row .admin-modal-field { flex: 1; min-width: 0; }
+
+.admin-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 14px;
+}
+
+.admin-modal-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  letter-spacing: 0.01em;
+}
+.admin-modal-label span { color: #9ca3af; }
+
+.admin-modal-input {
+  padding: 9px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #1C2A4A;
+  background: white;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+.admin-modal-input::placeholder { color: #9ca3af; }
+.admin-modal-input:focus {
+  border-color: #14408C;
+  box-shadow: 0 0 0 3px rgba(20, 64, 140, 0.08);
+}
+
+.admin-modal-error {
+  font-size: 13px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  padding: 10px 12px;
+  margin: 4px 0 16px;
+}
+
+.admin-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.admin-modal-btn {
+  padding: 9px 20px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: opacity 0.15s, background 0.15s;
+}
+.admin-modal-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.admin-modal-btn--primary { background: #14408C; color: white; }
+.admin-modal-btn--primary:not(:disabled):hover { opacity: 0.88; }
+.admin-modal-btn--ghost { background: #f1f5f9; color: #475569; }
+.admin-modal-btn--ghost:not(:disabled):hover { background: #e2e8f0; }
+
+.admin-modal-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 16px 0 4px;
+  gap: 12px;
+}
+
+.admin-modal-success-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #dcfce7;
+  color: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-modal-success-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #1C2A4A;
+  margin: 0;
+}
+
+.admin-modal-success-sub {
+  font-size: 13px;
+  color: #64748b;
+  margin: 0 0 8px;
+  line-height: 1.5;
+}
+
 /* ── Dashboard ───────────────────────────────────────────────────────────── */
 
 .dash-page { display: flex; flex-direction: column; gap: 20px; }

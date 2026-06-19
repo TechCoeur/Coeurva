@@ -1,6 +1,10 @@
+using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Infrastructure;
+using Coeurva.Api.Services;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -70,11 +74,256 @@ public record TenantUserEntry(
     DateTime? LastLoginAt,
     DateTime CreatedAt);
 
+public record OnboardTenantRequest(
+    string FirstName,
+    string LastName,
+    string Email,
+    string? Phone,
+    string BusinessName);
+
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Policies.AdminOnly)]
-public class AdminTenantsController(DapperContext dapperContext) : ControllerBase
+public class AdminTenantsController(
+    DapperContext dapperContext,
+    IConfiguration configuration,
+    IEmailService emailService,
+    HttpClient httpClient,
+    ILogger<AdminTenantsController> logger) : ControllerBase
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    [HttpPost("tenants/onboard")]
+    public async Task<IActionResult> OnboardTenant(
+        [FromBody] OnboardTenantRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.FirstName)) return BadRequest(new { error = "First name is required." });
+        if (string.IsNullOrWhiteSpace(request.LastName))  return BadRequest(new { error = "Last name is required." });
+        if (string.IsNullOrWhiteSpace(request.Email))     return BadRequest(new { error = "Email is required." });
+        if (string.IsNullOrWhiteSpace(request.BusinessName)) return BadRequest(new { error = "Business name is required." });
+
+        var supabaseUrl    = configuration["SUPABASE_URL"]             ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
+        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+        var appUrl         = configuration["APP_URL"] ?? "https://app.coeurva.com";
+
+        var fullName = $"{request.FirstName.Trim()} {request.LastName.Trim()}";
+        var email    = request.Email.Trim().ToLowerInvariant();
+
+        // 1. Create Supabase auth user (admin API, email already confirmed)
+        Guid ownerId;
+        try
+        {
+            var createPayload = new
+            {
+                email         = email,
+                email_confirm = true,
+                user_metadata = new { full_name = fullName }
+            };
+
+            var json    = JsonSerializer.Serialize(createPayload, JsonOptions);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/users");
+            req.Content = content;
+            req.Headers.Add("apikey", serviceRoleKey);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+
+            var res  = await httpClient.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+
+            if (!res.IsSuccessStatusCode)
+            {
+                var err = JsonSerializer.Deserialize<JsonElement>(body);
+                var msg = err.TryGetProperty("msg", out var m)     ? m.GetString()
+                        : err.TryGetProperty("message", out var m2) ? m2.GetString()
+                        : "Failed to create user account.";
+                var status = (int)res.StatusCode;
+                if (status == 422 && msg?.Contains("already registered", StringComparison.OrdinalIgnoreCase) == true)
+                    return Conflict(new { error = "A user with this email address already exists." });
+                return StatusCode(status, new { error = msg });
+            }
+
+            var userEl = JsonSerializer.Deserialize<JsonElement>(body);
+            ownerId = Guid.Parse(userEl.GetProperty("id").GetString()!);
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException)
+        {
+            logger.LogError(ex, "Failed to create Supabase user during admin onboarding for {Email}", email);
+            return StatusCode(502, new { error = "Failed to create user account. Please try again." });
+        }
+
+        // 2. Generate a password-recovery link so the tenant can set their own password
+        string? setupLink = null;
+        try
+        {
+            var linkPayload = new
+            {
+                type        = "recovery",
+                email       = email,
+                redirect_to = $"{appUrl}/onboarding"
+            };
+
+            var json    = JsonSerializer.Serialize(linkPayload, JsonOptions);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/generate_link");
+            req.Content = content;
+            req.Headers.Add("apikey", serviceRoleKey);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+
+            var res  = await httpClient.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+
+            if (res.IsSuccessStatusCode)
+            {
+                var linkEl = JsonSerializer.Deserialize<JsonElement>(body);
+                setupLink = linkEl.TryGetProperty("action_link", out var al) ? al.GetString() : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not generate setup link for {Email} — will omit from email", email);
+        }
+
+        // 3. Insert tenant + public user + tenant_user + user_role
+        var tenantId = Guid.NewGuid();
+        var slug     = GenerateSlug(request.BusinessName, tenantId);
+        var now      = DateTime.UtcNow;
+
+        using var conn = dapperContext.CreateConnection();
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.tenants (id, name, slug, owner_id, phone, default_currency, is_active, onboarding_completed, created_at, updated_at)
+            VALUES (@Id, @Name, @Slug, @OwnerId, @Phone, 'PHP', TRUE, FALSE, @Now, @Now)
+            """,
+            new { Id = tenantId, Name = request.BusinessName, Slug = slug, OwnerId = ownerId, Phone = request.Phone, Now = now });
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.users (id, email, full_name, is_active, created_at, updated_at)
+            VALUES (@Id, @Email, @FullName, TRUE, @Now, @Now)
+            ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, updated_at = EXCLUDED.updated_at
+            """,
+            new { Id = ownerId, Email = email, FullName = fullName, Now = now });
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.tenant_users (id, tenant_id, user_id, role, is_active, created_at, updated_at)
+            VALUES (gen_random_uuid(), @TenantId, @UserId, 'Owner', TRUE, @Now, @Now)
+            """,
+            new { TenantId = tenantId, UserId = ownerId, Now = now });
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.user_roles (id, user_id, tenant_id, role, created_at, updated_at)
+            VALUES (gen_random_uuid(), @UserId, @TenantId, 'Owner', @Now, @Now)
+            """,
+            new { UserId = ownerId, TenantId = tenantId, Now = now });
+
+        logger.LogInformation(
+            "Admin onboarded tenant {TenantId} for {Email} (owner {OwnerId})",
+            tenantId, email, ownerId);
+
+        // 4. Send welcome email
+        try
+        {
+            await emailService.SendAsync(new EmailMessage(
+                To:       email,
+                Subject:  $"Welcome to Coeurva, {request.FirstName}!",
+                HtmlBody: BuildWelcomeEmail(request.FirstName, request.BusinessName, setupLink, appUrl)
+            ), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Tenant {TenantId} created but welcome email failed for {Email}", tenantId, email);
+        }
+
+        return Ok(new { tenantId, message = "Tenant onboarded and welcome email sent." });
+    }
+
+    private static string BuildWelcomeEmail(string firstName, string businessName, string? setupLink, string appUrl) => $"""
+        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:40px 24px;color:#374151">
+          <div style="margin-bottom:32px">
+            <span style="font-size:22px;font-weight:700;color:#14408C;font-family:sans-serif">Coeurva</span>
+          </div>
+
+          <h1 style="font-size:22px;font-weight:700;color:#1C2A4A;margin:0 0 8px">Welcome to Coeurva, {firstName}!</h1>
+          <p style="color:#6b7280;margin:0 0 28px">
+            Your account for <strong>{businessName}</strong> has been created by our support team.
+            Follow the steps below to get started.
+          </p>
+
+          <div style="background:#f9fafb;border-radius:10px;padding:24px;margin-bottom:28px">
+            <div style="display:flex;gap:16px;margin-bottom:20px">
+              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
+                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">1</div>
+              <div>
+                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Set your password</strong></p>
+                <p style="color:#6b7280;font-size:14px;margin:0">
+                  Click the button below to set a secure password for your account. This link is valid for 24 hours.
+                </p>
+              </div>
+            </div>
+            <div style="display:flex;gap:16px;margin-bottom:20px">
+              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
+                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">2</div>
+              <div>
+                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Log in to your account</strong></p>
+                <p style="color:#6b7280;font-size:14px;margin:0">
+                  Once your password is set, log in at <a href="{appUrl}" style="color:#14408C">{appUrl}</a> using your email address.
+                </p>
+              </div>
+            </div>
+            <div style="display:flex;gap:16px">
+              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
+                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">3</div>
+              <div>
+                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Complete your business profile</strong></p>
+                <p style="color:#6b7280;font-size:14px;margin:0">
+                  After logging in, you'll be guided through a quick onboarding to add your business details, preferences, and any remaining information.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {(setupLink is not null ? $"""
+          <a href="{setupLink}"
+             style="display:inline-block;background:#14408C;color:white;padding:13px 28px;
+                    border-radius:7px;text-decoration:none;font-weight:600;font-size:15px;margin-bottom:28px">
+            Set my password
+          </a>
+          """ : $"""
+          <p style="color:#ef4444;font-size:13px;margin-bottom:28px">
+            We couldn't generate your setup link automatically. Please contact our support team at
+            <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a> and we'll send it to you right away.
+          </p>
+          """)}
+
+          <p style="color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;padding-top:20px;margin:0">
+            This email was sent by the Coeurva support team on behalf of your account setup.
+            If you did not expect this, please contact us at
+            <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a>.
+          </p>
+        </div>
+        """;
+
+    private static string GenerateSlug(string businessName, Guid tenantId)
+    {
+        var base64 = Convert.ToBase64String(tenantId.ToByteArray())
+            .Replace("/", "").Replace("+", "").Replace("=", "");
+
+        var slug = businessName.ToLowerInvariant();
+        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\s-]", "");
+        slug = System.Text.RegularExpressions.Regex.Replace(slug, @"\s+", "-");
+        slug = slug.Trim('-');
+        if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
+
+        return $"{slug}-{base64[..6]}";
+    }
+
+
     [HttpGet("tenants")]
     public async Task<IActionResult> SearchTenants([FromQuery] string? q)
     {
