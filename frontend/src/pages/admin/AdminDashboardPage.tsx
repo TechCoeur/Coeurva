@@ -109,10 +109,10 @@ export function AdminDashboardPage() {
     : null
 
   const planRows = data ? [
-    { label: 'Starter',    count: data.plans.starter,    badge: 'Free',        badgeClass: 'dash-plan-badge--free' },
-    { label: 'Pro',        count: data.plans.pro,        badge: '₱499/mo',     badgeClass: 'dash-plan-badge--pro' },
-    { label: 'Business',   count: data.plans.business,   badge: '₱1,299/mo',   badgeClass: 'dash-plan-badge--biz' },
-    { label: 'Enterprise', count: data.plans.enterprise, badge: 'Custom',      badgeClass: 'dash-plan-badge--ent' },
+    { label: 'Starter',    count: data.plans.starter,    badge: 'Free forever', badgeClass: 'dash-plan-badge--free' },
+    { label: 'Pro',        count: data.plans.pro,        badge: '₱499/mo',      badgeClass: 'dash-plan-badge--pro' },
+    { label: 'Business',   count: data.plans.business,   badge: '₱1,299/mo',    badgeClass: 'dash-plan-badge--biz' },
+    { label: 'Enterprise', count: data.plans.enterprise, badge: 'Custom',       badgeClass: 'dash-plan-badge--ent' },
   ] : []
 
   return (

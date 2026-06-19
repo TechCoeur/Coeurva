@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 
-const PLANS = ['free', 'starter', 'pro', 'business', 'enterprise']
+const PLANS = ['starter', 'pro', 'business', 'enterprise']
 const PLAN_LABELS: Record<string, string> = {
-  free: 'Free', starter: 'Starter', pro: 'Pro', business: 'Business', enterprise: 'Enterprise',
+  starter: 'Starter (Free)', pro: 'Pro', business: 'Business', enterprise: 'Enterprise',
 }
 
 interface TicketDetail {

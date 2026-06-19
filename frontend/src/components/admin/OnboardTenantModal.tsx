@@ -16,17 +16,16 @@ interface FormState {
 }
 
 const PLANS = [
-  { value: 'free',       label: 'Free',       desc: 'Basic features, no billing' },
-  { value: 'starter',    label: 'Starter',    desc: 'For small teams' },
-  { value: 'pro',        label: 'Pro',        desc: 'Growing businesses' },
-  { value: 'business',   label: 'Business',   desc: 'Advanced features' },
-  { value: 'enterprise', label: 'Enterprise', desc: 'Custom & dedicated support' },
+  { value: 'starter',    label: 'Starter',    desc: 'Free forever · 1 user, basic features' },
+  { value: 'pro',        label: 'Pro',        desc: '₱499/month · 5 users, sub-accounts' },
+  { value: 'business',   label: 'Business',   desc: '₱1,299/month · 25 users, full features' },
+  { value: 'enterprise', label: 'Enterprise', desc: 'Custom pricing · Unlimited, dedicated support' },
 ]
 
 export function OnboardTenantModal({ onClose, onSuccess }: Props) {
   const { session } = useAdminAuth()
   const [form, setForm] = useState<FormState>({
-    firstName: '', lastName: '', email: '', phone: '', businessName: '', planTier: 'free',
+    firstName: '', lastName: '', email: '', phone: '', businessName: '', planTier: 'starter',
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)

@@ -8,11 +8,10 @@ internal static class EmailTemplates
 
     internal static string PlanLabel(string tier) => tier.ToLowerInvariant() switch
     {
-        "starter"    => "Starter",
         "pro"        => "Pro",
         "business"   => "Business",
         "enterprise" => "Enterprise",
-        _            => "Free",
+        _            => "Starter",  // covers "starter" and legacy "free"
     };
 
     internal static string BuildWelcomeEmail(

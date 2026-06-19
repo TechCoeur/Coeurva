@@ -82,7 +82,7 @@ public record OnboardTenantRequest(
     string Email,
     string? Phone,
     string BusinessName,
-    string PlanTier = "free");
+    string PlanTier = "starter");
 
 public record OnboardingTicketRow(
     Guid TicketId,
@@ -143,8 +143,8 @@ public class AdminTenantsController(
         if (string.IsNullOrWhiteSpace(request.Email))        return BadRequest(new { error = "Email is required." });
         if (string.IsNullOrWhiteSpace(request.BusinessName)) return BadRequest(new { error = "Business name is required." });
 
-        var validPlans = new[] { "free", "starter", "pro", "business", "enterprise" };
-        var planTier   = request.PlanTier?.ToLowerInvariant() ?? "free";
+        var validPlans = new[] { "starter", "pro", "business", "enterprise" };
+        var planTier   = (request.PlanTier?.ToLowerInvariant() is "free" ? "starter" : request.PlanTier?.ToLowerInvariant()) ?? "starter";
         if (!validPlans.Contains(planTier)) return BadRequest(new { error = "Invalid plan tier." });
 
         var supabaseUrl    = configuration["SUPABASE_URL"]             ?? throw new InvalidOperationException("SUPABASE_URL not configured.");
@@ -371,8 +371,8 @@ public class AdminTenantsController(
         var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY not configured.");
         var appUrl         = configuration["APP_URL"] ?? "https://app.coeurva.com";
 
-        var validPlans = new[] { "free", "starter", "pro", "business", "enterprise" };
-        var planTier   = request.PlanTier?.ToLowerInvariant() ?? "free";
+        var validPlans = new[] { "starter", "pro", "business", "enterprise" };
+        var planTier   = (request.PlanTier?.ToLowerInvariant() is "free" ? "starter" : request.PlanTier?.ToLowerInvariant()) ?? "starter";
         if (!validPlans.Contains(planTier)) return BadRequest(new { error = "Invalid plan tier." });
 
         var now      = DateTime.UtcNow;
