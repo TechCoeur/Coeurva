@@ -95,6 +95,20 @@ public record OnboardingTicketRow(
     DateTime CreatedAt,
     DateTime? ResolvedAt);
 
+public record OnboardingTicketDetail(
+    Guid TicketId,
+    Guid TenantId,
+    string BusinessName,
+    string? Phone,
+    string OwnerEmail,
+    string AssignedToEmail,
+    string? Message,
+    string Status,
+    DateTime CreatedAt,
+    DateTime? ResolvedAt,
+    string PlanTier,
+    string? FullName);
+
 public record ResolveTicketRequest(
     string FirstName,
     string LastName,
@@ -313,7 +327,7 @@ public class AdminTenantsController(
     {
         using var conn = dapperContext.CreateConnection();
 
-        var row = await conn.QuerySingleOrDefaultAsync<dynamic>("""
+        var row = await conn.QuerySingleOrDefaultAsync<OnboardingTicketDetail>("""
             SELECT
                 ot.id                   AS TicketId,
                 ot.tenant_id            AS TenantId,
