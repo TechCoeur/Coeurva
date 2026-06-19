@@ -462,16 +462,9 @@ public class AdminTenantsController(
         return Ok(new { message = "Ticket resolved and updated email sent to tenant." });
     }
 
-    // ── Email templates ───────────────────────────────────────────────────────
+    // ── Email templates (delegated to EmailTemplates.cs) ─────────────────────
 
-    private static string PlanLabel(string tier) => tier.ToLowerInvariant() switch
-    {
-        "starter"    => "Starter",
-        "pro"        => "Pro",
-        "business"   => "Business",
-        "enterprise" => "Enterprise",
-        _            => "Free",
-    };
+    private static string PlanLabel(string tier) => EmailTemplates.PlanLabel(tier);
 
     internal static string BuildWelcomeEmail(
         string firstName, string businessName,
@@ -479,82 +472,9 @@ public class AdminTenantsController(
         string planTier, string? setupLink,
         string cancelLink, string wrongInfoLink, string appUrl,
         bool isResend = false)
-    {
-        var planLabel  = PlanLabel(planTier);
-        var headingMsg = isResend
-            ? $"Your account has been updated, {firstName}!"
-            : $"Welcome to Coeurva, {firstName}!";
-        var subMsg = isResend
-            ? $"Our support team has updated your account details for <strong>{businessName}</strong>. Please review the information below and choose how to proceed."
-            : $"Your account for <strong>{businessName}</strong> has been created by our support team. Please review the details below and choose how to proceed.";
-
-        return $"""
-        <div style="font-family:sans-serif;max-width:580px;margin:0 auto;padding:40px 24px;color:#374151">
-          <div style="margin-bottom:28px">
-            <span style="font-size:22px;font-weight:700;color:#14408C">Coeurva</span>
-          </div>
-
-          <h1 style="font-size:21px;font-weight:700;color:#1C2A4A;margin:0 0 8px">{headingMsg}</h1>
-          <p style="color:#6b7280;margin:0 0 24px;line-height:1.6">{subMsg}</p>
-
-          <!-- Account summary card -->
-          <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:20px;margin-bottom:24px">
-            <p style="font-weight:700;color:#1C2A4A;margin:0 0 14px;font-size:13px;text-transform:uppercase;letter-spacing:0.05em">Your Account Details</p>
-            <table style="width:100%;font-size:14px;border-collapse:collapse">
-              <tr><td style="color:#6b7280;padding:4px 0;width:130px">Business</td><td style="color:#1C2A4A;font-weight:600">{businessName}</td></tr>
-              <tr><td style="color:#6b7280;padding:4px 0">Email</td><td style="color:#1C2A4A">{email}</td></tr>
-              {(phone is not null ? $"<tr><td style=\"color:#6b7280;padding:4px 0\">Phone</td><td style=\"color:#1C2A4A\">{phone}</td></tr>" : "")}
-              <tr><td style="color:#6b7280;padding:4px 0">Plan</td>
-                  <td><span style="display:inline-block;background:#dbeafe;color:#1e40af;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:700">{planLabel}</span></td>
-              </tr>
-            </table>
-          </div>
-
-          <!-- Steps -->
-          <div style="background:#f0f4ff;border-radius:10px;padding:20px;margin-bottom:24px">
-            <p style="font-weight:700;color:#1C2A4A;margin:0 0 14px;font-size:13px;text-transform:uppercase;letter-spacing:0.05em">Getting Started</p>
-            {Step(1, "Set your password", "Click \"Complete My Onboarding\" below to set a secure password. This link is valid for 7 days.")}
-            {Step(2, "Log in to Coeurva", $"Once your password is set, log in at {appUrl} using your email address.")}
-            {Step(3, "Complete your profile", "You'll be guided through a short setup to add any remaining business details.")}
-          </div>
-
-          <!-- Primary CTA -->
-          {(setupLink is not null
-            ? $"""<a href="{setupLink}" style="display:inline-block;background:#14408C;color:white;padding:13px 28px;border-radius:7px;text-decoration:none;font-weight:700;font-size:15px;margin-bottom:20px">Complete My Onboarding</a>"""
-            : """<p style="color:#ef4444;font-size:13px;margin-bottom:20px">We couldn't generate your setup link. Please contact <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a>.</p>"""
-          )}
-
-          <!-- Secondary actions -->
-          <div style="border-top:1px solid #e5e7eb;padding-top:20px;margin-top:8px">
-            <p style="font-size:13px;color:#6b7280;margin:0 0 12px">Not ready, or something doesn't look right?</p>
-            <a href="{cancelLink}"
-               style="display:inline-block;background:#f1f5f9;color:#475569;padding:9px 18px;border-radius:7px;text-decoration:none;font-size:13px;font-weight:600;margin-right:10px;margin-bottom:8px">
-              Cancel Onboarding
-            </a>
-            <a href="{wrongInfoLink}"
-               style="display:inline-block;background:#f1f5f9;color:#475569;padding:9px 18px;border-radius:7px;text-decoration:none;font-size:13px;font-weight:600;margin-bottom:8px">
-              Wrong Information Entered
-            </a>
-          </div>
-
-          <p style="color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;padding-top:20px;margin-top:20px">
-            This email was sent by the Coeurva support team. If you didn't expect this, contact us at
-            <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a>.
-          </p>
-        </div>
-        """;
-    }
-
-    private static string Step(int n, string title, string desc) => $"""
-        <div style="display:flex;gap:14px;margin-bottom:14px">
-          <div style="flex-shrink:0;width:24px;height:24px;border-radius:50%;background:#14408C;color:white;
-                      text-align:center;line-height:24px;font-size:12px;font-weight:700">{n}</div>
-          <div>
-            <strong style="color:#1C2A4A;font-size:14px">{title}</strong>
-            <p style="color:#6b7280;font-size:13px;margin:2px 0 0">{desc}</p>
-          </div>
-        </div>
-        """;
+        => EmailTemplates.BuildWelcomeEmail(
+            firstName, businessName, email, phone, planTier,
+            setupLink, cancelLink, wrongInfoLink, appUrl, isResend);
 
     private static string GenerateSlug(string businessName, Guid tenantId)
     {

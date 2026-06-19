@@ -1,7 +1,6 @@
 using System.Text;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Controllers;
-using Coeurva.Api.Controllers;
 using Coeurva.Api.Controllers.Admin;
 using Coeurva.Api.Data;
 using Coeurva.Api.DTOs.Auth;
