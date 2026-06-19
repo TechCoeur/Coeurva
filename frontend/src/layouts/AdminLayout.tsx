@@ -88,18 +88,16 @@ export function AdminLayout() {
 
   useEffect(() => {
     if (!session) return
-    fetch(`${import.meta.env.VITE_API_URL}/api/admin/dashboard`, {
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/badges`, {
       headers: { Authorization: `Bearer ${session.access_token}` },
     })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) setErrorCount(d.errors?.count ?? 0) })
-      .catch(() => {})
-
-    fetch(`${import.meta.env.VITE_API_URL}/api/admin/onboarding-tickets?status=open`, {
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    })
-      .then(r => r.ok ? r.json() : [])
-      .then((rows: unknown[]) => setTicketCount(rows.length))
+      .then(d => {
+        if (d) {
+          setErrorCount(d.errors ?? 0)
+          setTicketCount(d.tickets ?? 0)
+        }
+      })
       .catch(() => {})
   }, [session])
 
