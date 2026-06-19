@@ -12,51 +12,51 @@ interface FormState {
   email: string
   phone: string
   businessName: string
+  planTier: string
 }
+
+const PLANS = [
+  { value: 'free',       label: 'Free',       desc: 'Basic features, no billing' },
+  { value: 'starter',    label: 'Starter',    desc: 'For small teams' },
+  { value: 'pro',        label: 'Pro',        desc: 'Growing businesses' },
+  { value: 'business',   label: 'Business',   desc: 'Advanced features' },
+  { value: 'enterprise', label: 'Enterprise', desc: 'Custom & dedicated support' },
+]
 
 export function OnboardTenantModal({ onClose, onSuccess }: Props) {
   const { session } = useAdminAuth()
   const [form, setForm] = useState<FormState>({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    businessName: '',
+    firstName: '', lastName: '', email: '', phone: '', businessName: '', planTier: 'free',
   })
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
 
-  const set = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (field: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm(prev => ({ ...prev, [field]: e.target.value }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
     setSubmitting(true)
-
     try {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/onboard`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${session?.access_token}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
         body: JSON.stringify({
           firstName:    form.firstName.trim(),
           lastName:     form.lastName.trim(),
           email:        form.email.trim(),
           phone:        form.phone.trim() || null,
           businessName: form.businessName.trim(),
+          planTier:     form.planTier,
         }),
       })
-
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
         setError(data.error ?? 'Something went wrong. Please try again.')
         return
       }
-
       setDone(true)
       onSuccess()
     } catch {
@@ -68,15 +68,9 @@ export function OnboardTenantModal({ onClose, onSuccess }: Props) {
 
   return (
     <div className="admin-modal-overlay" onClick={onClose}>
-      <div
-        className="admin-modal"
-        onClick={e => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="onboard-modal-title"
-      >
+      <div className="admin-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="onboard-title">
         <div className="admin-modal-header">
-          <h2 id="onboard-modal-title" className="admin-modal-title">Onboard New Tenant</h2>
+          <h2 id="onboard-title" className="admin-modal-title">Onboard New Tenant</h2>
           <button className="admin-modal-close" onClick={onClose} aria-label="Close">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -93,97 +87,55 @@ export function OnboardTenantModal({ onClose, onSuccess }: Props) {
             </div>
             <p className="admin-modal-success-title">Tenant onboarded!</p>
             <p className="admin-modal-success-sub">
-              A welcome email with account setup instructions has been sent to <strong>{form.email}</strong>.
+              A welcome email with setup instructions and their plan details has been sent to <strong>{form.email}</strong>.
             </p>
-            <button className="admin-modal-btn admin-modal-btn--primary" onClick={onClose}>
-              Done
-            </button>
+            <button className="admin-modal-btn admin-modal-btn--primary" onClick={onClose}>Done</button>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate>
             <p className="admin-modal-desc">
-              Register a new tenant on their behalf. They'll receive a welcome email with steps to set their password and complete onboarding.
+              Register a new tenant on their behalf. They'll receive a welcome email showing their plan and steps to set their password and complete onboarding.
             </p>
 
             <div className="admin-modal-row">
               <div className="admin-modal-field">
-                <label className="admin-modal-label" htmlFor="onboard-firstName">First name <span aria-hidden="true">*</span></label>
-                <input
-                  id="onboard-firstName"
-                  className="admin-modal-input"
-                  type="text"
-                  value={form.firstName}
-                  onChange={set('firstName')}
-                  required
-                  autoFocus
-                  placeholder="e.g. Maria"
-                />
+                <label className="admin-modal-label" htmlFor="ob-firstName">First name <span>*</span></label>
+                <input id="ob-firstName" className="admin-modal-input" type="text" value={form.firstName} onChange={set('firstName')} required autoFocus placeholder="e.g. Maria" />
               </div>
               <div className="admin-modal-field">
-                <label className="admin-modal-label" htmlFor="onboard-lastName">Last name <span aria-hidden="true">*</span></label>
-                <input
-                  id="onboard-lastName"
-                  className="admin-modal-input"
-                  type="text"
-                  value={form.lastName}
-                  onChange={set('lastName')}
-                  required
-                  placeholder="e.g. Santos"
-                />
+                <label className="admin-modal-label" htmlFor="ob-lastName">Last name <span>*</span></label>
+                <input id="ob-lastName" className="admin-modal-input" type="text" value={form.lastName} onChange={set('lastName')} required placeholder="e.g. Santos" />
               </div>
             </div>
 
             <div className="admin-modal-field">
-              <label className="admin-modal-label" htmlFor="onboard-email">Email address <span aria-hidden="true">*</span></label>
-              <input
-                id="onboard-email"
-                className="admin-modal-input"
-                type="email"
-                value={form.email}
-                onChange={set('email')}
-                required
-                placeholder="e.g. maria@business.com"
-              />
+              <label className="admin-modal-label" htmlFor="ob-email">Email address <span>*</span></label>
+              <input id="ob-email" className="admin-modal-input" type="email" value={form.email} onChange={set('email')} required placeholder="e.g. maria@business.com" />
             </div>
 
             <div className="admin-modal-field">
-              <label className="admin-modal-label" htmlFor="onboard-phone">Contact number</label>
-              <input
-                id="onboard-phone"
-                className="admin-modal-input"
-                type="tel"
-                value={form.phone}
-                onChange={set('phone')}
-                placeholder="e.g. +63 917 123 4567"
-              />
+              <label className="admin-modal-label" htmlFor="ob-phone">Contact number</label>
+              <input id="ob-phone" className="admin-modal-input" type="tel" value={form.phone} onChange={set('phone')} placeholder="e.g. +63 917 123 4567" />
             </div>
 
             <div className="admin-modal-field">
-              <label className="admin-modal-label" htmlFor="onboard-businessName">Business name <span aria-hidden="true">*</span></label>
-              <input
-                id="onboard-businessName"
-                className="admin-modal-input"
-                type="text"
-                value={form.businessName}
-                onChange={set('businessName')}
-                required
-                placeholder="e.g. Santos Bakery"
-              />
+              <label className="admin-modal-label" htmlFor="ob-businessName">Business name <span>*</span></label>
+              <input id="ob-businessName" className="admin-modal-input" type="text" value={form.businessName} onChange={set('businessName')} required placeholder="e.g. Santos Bakery" />
             </div>
 
-            {error && (
-              <p className="admin-modal-error" role="alert">{error}</p>
-            )}
+            <div className="admin-modal-field">
+              <label className="admin-modal-label" htmlFor="ob-plan">Plan <span>*</span></label>
+              <select id="ob-plan" className="admin-modal-input admin-modal-select" value={form.planTier} onChange={set('planTier')} required>
+                {PLANS.map(p => (
+                  <option key={p.value} value={p.value}>{p.label} — {p.desc}</option>
+                ))}
+              </select>
+            </div>
+
+            {error && <p className="admin-modal-error" role="alert">{error}</p>}
 
             <div className="admin-modal-actions">
-              <button
-                type="button"
-                className="admin-modal-btn admin-modal-btn--ghost"
-                onClick={onClose}
-                disabled={submitting}
-              >
-                Cancel
-              </button>
+              <button type="button" className="admin-modal-btn admin-modal-btn--ghost" onClick={onClose} disabled={submitting}>Cancel</button>
               <button
                 type="submit"
                 className="admin-modal-btn admin-modal-btn--primary"

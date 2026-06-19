@@ -506,6 +506,101 @@ namespace Coeurva.Api.Data.Migrations
                     b.ToTable("journal_entry_lines", (string)null);
                 });
 
+            modelBuilder.Entity("Coeurva.Api.Entities.OnboardingTicket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AssignedToEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("assigned_to_email");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Message")
+                        .HasColumnType("text")
+                        .HasColumnName("message");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("open")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.ToTable("onboarding_tickets", (string)null);
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.OnboardingToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("action");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("Token")
+                        .HasColumnType("uuid")
+                        .HasColumnName("token");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("onboarding_tokens", (string)null);
+                });
+
             modelBuilder.Entity("Coeurva.Api.Entities.SubAccount", b =>
                 {
                     b.Property<Guid>("Id")
@@ -601,9 +696,15 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OnboardedByEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("onboarded_by_email");
+
                     b.Property<bool>("OnboardingCompleted")
-                        .HasDefaultValue(false)
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
+                        .HasDefaultValue(false)
                         .HasColumnName("onboarding_completed");
 
                     b.Property<Guid?>("OwnerId")
@@ -1026,6 +1127,28 @@ namespace Coeurva.Api.Data.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("Coeurva.Api.Entities.OnboardingTicket", b =>
+                {
+                    b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
+                        .WithMany("OnboardingTickets")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("Coeurva.Api.Entities.OnboardingToken", b =>
+                {
+                    b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
+                        .WithMany("OnboardingTokens")
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("Coeurva.Api.Entities.SubAccount", b =>
                 {
                     b.HasOne("Coeurva.Api.Entities.Tenant", "Tenant")
@@ -1099,6 +1222,10 @@ namespace Coeurva.Api.Data.Migrations
             modelBuilder.Entity("Coeurva.Api.Entities.Tenant", b =>
                 {
                     b.Navigation("Invites");
+
+                    b.Navigation("OnboardingTickets");
+
+                    b.Navigation("OnboardingTokens");
 
                     b.Navigation("Subscription");
                 });

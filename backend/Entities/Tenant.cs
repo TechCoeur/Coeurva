@@ -33,9 +33,14 @@ public class Tenant : BaseEntity
 
     public bool OnboardingCompleted { get; set; } = false;
 
+    /// <summary>Email of the support engineer who registered this tenant via the admin portal.</summary>
+    public string? OnboardedByEmail { get; set; }
+
     public string? SuspensionReason { get; set; }
     public DateTime? SuspendedAt { get; set; }
 
     public ICollection<TenantInvite> Invites { get; set; } = [];
     public TenantSubscription? Subscription { get; set; }
+    public ICollection<OnboardingToken> OnboardingTokens { get; set; } = [];
+    public ICollection<OnboardingTicket> OnboardingTickets { get; set; } = [];
 }

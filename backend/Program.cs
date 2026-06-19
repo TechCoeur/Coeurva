@@ -1,6 +1,7 @@
 using System.Text;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Controllers;
+using Coeurva.Api.Controllers;
 using Coeurva.Api.Controllers.Admin;
 using Coeurva.Api.Data;
 using Coeurva.Api.DTOs.Auth;
@@ -102,10 +103,11 @@ builder.Services.AddScoped<IReconciliationService, ReconciliationService>();
 // Auth service — uses HttpClient to call Supabase GoTrue
 builder.Services.AddHttpClient<IAuthService, AuthService>();
 
-// JoinController, TeamController, and AdminTenantsController need an HttpClient for Supabase admin API calls
+// Controllers that call Supabase admin API need a typed HttpClient
 builder.Services.AddHttpClient<JoinController>();
 builder.Services.AddHttpClient<TeamController>();
 builder.Services.AddHttpClient<AdminTenantsController>();
+builder.Services.AddHttpClient<OnboardingActionsController>();
 
 // OAuth tenant service — resolves or creates the tenant for OAuth sign-ins
 builder.Services.AddScoped<IOAuthTenantService, OAuthTenantService>();

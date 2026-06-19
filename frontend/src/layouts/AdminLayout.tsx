@@ -8,7 +8,7 @@ interface NavItem {
   to: string
   label: string
   icon: React.ReactNode
-  badgeKey?: 'errors'
+  badgeKey?: 'errors' | 'tickets'
 }
 
 const navItems: NavItem[] = [
@@ -29,6 +29,19 @@ const navItems: NavItem[] = [
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
         <polyline points="9 22 9 12 15 12 15 22"/>
+      </svg>
+    ),
+  },
+  {
+    to: '/admin/onboarding-tickets',
+    label: 'Onboarding Tickets',
+    badgeKey: 'tickets' as const,
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+        <polyline points="10 9 9 9 8 9"/>
       </svg>
     ),
   },
@@ -70,7 +83,8 @@ function agentInitials(name: string) {
 export function AdminLayout() {
   const { agentName, agentEmail, session, signOut } = useAdminAuth()
   const navigate = useNavigate()
-  const [errorCount, setErrorCount] = useState(0)
+  const [errorCount,  setErrorCount]  = useState(0)
+  const [ticketCount, setTicketCount] = useState(0)
 
   useEffect(() => {
     if (!session) return
@@ -80,6 +94,13 @@ export function AdminLayout() {
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) setErrorCount(d.errors?.count ?? 0) })
       .catch(() => {})
+
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/onboarding-tickets?status=open`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then(r => r.ok ? r.json() : [])
+      .then((rows: unknown[]) => setTicketCount(rows.length))
+      .catch(() => {})
   }, [session])
 
   const handleSignOut = async () => {
@@ -88,7 +109,7 @@ export function AdminLayout() {
   }
 
   const displayName = agentName ?? agentEmail ?? 'Admin'
-  const badges: Record<string, number> = { errors: errorCount }
+  const badges: Record<string, number> = { errors: errorCount, tickets: ticketCount }
 
   return (
     <div className="admin-shell">

@@ -23,6 +23,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<TenantPlanHistory> TenantPlanHistories => Set<TenantPlanHistory>();
     public DbSet<TenantBillingTransaction> TenantBillingTransactions => Set<TenantBillingTransaction>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
+    public DbSet<OnboardingToken> OnboardingTokens => Set<OnboardingToken>();
+    public DbSet<OnboardingTicket> OnboardingTickets => Set<OnboardingTicket>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,8 +57,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.Property(e => e.SuspensionReason).HasColumnName("suspension_reason");
             entity.Property(e => e.SuspendedAt).HasColumnName("suspended_at");
+            entity.Property(e => e.OnboardedByEmail).HasColumnName("onboarded_by_email").HasMaxLength(254);
             entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);
             entity.HasOne(e => e.Subscription).WithOne(s => s.Tenant).HasForeignKey<TenantSubscription>(s => s.TenantId);
+            entity.HasMany(e => e.OnboardingTokens).WithOne(t => t.Tenant).HasForeignKey(t => t.TenantId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(e => e.OnboardingTickets).WithOne(t => t.Tenant).HasForeignKey(t => t.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<TenantSubscription>(entity =>
@@ -164,6 +169,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.Description).HasColumnName("description");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted").HasDefaultValue(false);
             entity.Property(e => e.DeletedAt).HasColumnName("deleted_at");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<OnboardingToken>(entity =>
+        {
+            entity.ToTable("onboarding_tokens");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.Token).HasColumnName("token");
+            entity.HasIndex(e => e.Token).IsUnique();
+            entity.Property(e => e.Action).HasColumnName("action").HasMaxLength(50).IsRequired();
+            entity.Property(e => e.ExpiresAt).HasColumnName("expires_at");
+            entity.Property(e => e.UsedAt).HasColumnName("used_at");
+            entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        });
+
+        modelBuilder.Entity<OnboardingTicket>(entity =>
+        {
+            entity.ToTable("onboarding_tickets");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.TenantId).HasColumnName("tenant_id");
+            entity.Property(e => e.AssignedToEmail).HasColumnName("assigned_to_email").HasMaxLength(254).IsRequired();
+            entity.Property(e => e.Message).HasColumnName("message");
+            entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(50).HasDefaultValue("open");
+            entity.Property(e => e.ResolvedAt).HasColumnName("resolved_at");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         });

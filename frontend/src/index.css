@@ -1376,6 +1376,244 @@ body {
   line-height: 1.5;
 }
 
+.admin-modal-select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+  cursor: pointer;
+}
+
+/* ── Filter tabs ─────────────────────────────────────────────────────────── */
+.admin-filter-tabs {
+  display: flex;
+  gap: 4px;
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 3px;
+}
+.admin-filter-tab {
+  padding: 5px 14px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+.admin-filter-tab:hover { background: #e2e8f0; }
+.admin-filter-tab.active { background: white; color: #14408C; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+/* ── Status badge extra variant ──────────────────────────────────────────── */
+.admin-status-badge--resolved { background: #f1f5f9; color: #64748b; }
+
+/* ── Ticket detail styles ────────────────────────────────────────────────── */
+.admin-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: #64748b;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  font-weight: 500;
+}
+.admin-back-btn:hover { color: #14408C; }
+
+.admin-ticket-note {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 24px;
+}
+.admin-ticket-note-label { font-size: 12px; font-weight: 700; color: #c2410c; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; }
+.admin-ticket-note-body  { font-size: 14px; color: #374151; margin: 0; line-height: 1.5; }
+
+.admin-ticket-resolved {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  padding: 20px;
+  margin-top: 8px;
+}
+
+/* ── Public onboarding pages ─────────────────────────────────────────────── */
+.onboard-page {
+  min-height: 100vh;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.onboard-card {
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+  padding: 40px 36px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.onboard-brand {
+  font-size: 20px;
+  font-weight: 700;
+  color: #14408C;
+  margin-bottom: 28px;
+}
+
+.onboard-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #94a3b8;
+  font-size: 14px;
+  padding: 20px 0;
+}
+
+.onboard-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #e2e8f0;
+  border-top-color: #14408C;
+  border-radius: 50%;
+  animation: admin-spin 0.7s linear infinite;
+}
+
+.onboard-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+.onboard-icon--warn    { background: #fff7ed; color: #c2410c; }
+.onboard-icon--error   { background: #fef2f2; color: #b91c1c; }
+.onboard-icon--success { background: #f0fdf4; color: #16a34a; }
+.onboard-icon--neutral { background: #f1f5f9; color: #475569; }
+.onboard-icon--info    { background: #eff6ff; color: #1d4ed8; }
+
+.onboard-heading {
+  font-size: 20px;
+  font-weight: 700;
+  color: #1C2A4A;
+  margin: 0 0 8px;
+}
+
+.onboard-sub {
+  font-size: 14px;
+  color: #64748b;
+  line-height: 1.6;
+  margin: 0 0 20px;
+}
+.onboard-sub a { color: #14408C; }
+
+.onboard-summary {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.onboard-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+}
+.onboard-summary-row span:first-child { color: #6b7280; }
+.onboard-summary-row strong, .onboard-summary-row span:last-child { color: #1C2A4A; font-weight: 500; }
+
+.onboard-plan-badge {
+  display: inline-block;
+  background: #dbeafe;
+  color: #1e40af;
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.onboard-field {
+  margin-bottom: 20px;
+}
+.onboard-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+  margin-bottom: 6px;
+}
+.onboard-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #1C2A4A;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+  line-height: 1.5;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.onboard-textarea:focus { border-color: #14408C; box-shadow: 0 0 0 3px rgba(20,64,140,0.08); }
+.onboard-textarea::placeholder { color: #9ca3af; }
+
+.onboard-error {
+  font-size: 13px;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  padding: 10px 12px;
+  margin-bottom: 16px;
+}
+
+.onboard-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.onboard-btn {
+  padding: 10px 20px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.15s, background 0.15s;
+}
+.onboard-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.onboard-btn--primary { background: #14408C; color: white; }
+.onboard-btn--primary:not(:disabled):hover { opacity: 0.88; }
+.onboard-btn--ghost   { background: #f1f5f9; color: #475569; }
+.onboard-btn--ghost:hover { background: #e2e8f0; }
+.onboard-btn--danger  { background: #b91c1c; color: white; }
+.onboard-btn--danger:not(:disabled):hover { opacity: 0.88; }
+
 /* ── Dashboard ───────────────────────────────────────────────────────────── */
 
 .dash-page { display: flex; flex-direction: column; gap: 20px; }

@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Coeurva.Api.Authorization;
+using Coeurva.Api.Data;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
+using Microsoft.EntityFrameworkCore;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -79,13 +81,33 @@ public record OnboardTenantRequest(
     string LastName,
     string Email,
     string? Phone,
-    string BusinessName);
+    string BusinessName,
+    string PlanTier = "free");
+
+public record OnboardingTicketRow(
+    Guid TicketId,
+    Guid TenantId,
+    string BusinessName,
+    string OwnerEmail,
+    string AssignedToEmail,
+    string? Message,
+    string Status,
+    DateTime CreatedAt,
+    DateTime? ResolvedAt);
+
+public record ResolveTicketRequest(
+    string FirstName,
+    string LastName,
+    string? Phone,
+    string BusinessName,
+    string PlanTier);
 
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Policies.AdminOnly)]
 public class AdminTenantsController(
     DapperContext dapperContext,
+    AppDbContext db,
     IConfiguration configuration,
     IEmailService emailService,
     HttpClient httpClient,
@@ -102,32 +124,30 @@ public class AdminTenantsController(
         [FromBody] OnboardTenantRequest request,
         CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.FirstName)) return BadRequest(new { error = "First name is required." });
-        if (string.IsNullOrWhiteSpace(request.LastName))  return BadRequest(new { error = "Last name is required." });
-        if (string.IsNullOrWhiteSpace(request.Email))     return BadRequest(new { error = "Email is required." });
+        if (string.IsNullOrWhiteSpace(request.FirstName))    return BadRequest(new { error = "First name is required." });
+        if (string.IsNullOrWhiteSpace(request.LastName))     return BadRequest(new { error = "Last name is required." });
+        if (string.IsNullOrWhiteSpace(request.Email))        return BadRequest(new { error = "Email is required." });
         if (string.IsNullOrWhiteSpace(request.BusinessName)) return BadRequest(new { error = "Business name is required." });
 
-        var supabaseUrl    = configuration["SUPABASE_URL"]             ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
-        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+        var validPlans = new[] { "free", "starter", "pro", "business", "enterprise" };
+        var planTier   = request.PlanTier?.ToLowerInvariant() ?? "free";
+        if (!validPlans.Contains(planTier)) return BadRequest(new { error = "Invalid plan tier." });
+
+        var supabaseUrl    = configuration["SUPABASE_URL"]             ?? throw new InvalidOperationException("SUPABASE_URL not configured.");
+        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY not configured.");
         var appUrl         = configuration["APP_URL"] ?? "https://app.coeurva.com";
 
-        var fullName = $"{request.FirstName.Trim()} {request.LastName.Trim()}";
-        var email    = request.Email.Trim().ToLowerInvariant();
+        var fullName       = $"{request.FirstName.Trim()} {request.LastName.Trim()}";
+        var email          = request.Email.Trim().ToLowerInvariant();
+        var engineerEmail  = User.FindFirst("email")?.Value ?? User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? "";
 
-        // 1. Create Supabase auth user (admin API, email already confirmed)
+        // 1. Create Supabase auth user
         Guid ownerId;
         try
         {
-            var createPayload = new
-            {
-                email         = email,
-                email_confirm = true,
-                user_metadata = new { full_name = fullName }
-            };
-
+            var createPayload = new { email, email_confirm = true, user_metadata = new { full_name = fullName } };
             var json    = JsonSerializer.Serialize(createPayload, JsonOptions);
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/users");
             req.Content = content;
             req.Headers.Add("apikey", serviceRoleKey);
@@ -135,19 +155,16 @@ public class AdminTenantsController(
 
             var res  = await httpClient.SendAsync(req, ct);
             var body = await res.Content.ReadAsStringAsync(ct);
-
             if (!res.IsSuccessStatusCode)
             {
                 var err = JsonSerializer.Deserialize<JsonElement>(body);
-                var msg = err.TryGetProperty("msg", out var m)     ? m.GetString()
+                var msg = err.TryGetProperty("msg", out var m) ? m.GetString()
                         : err.TryGetProperty("message", out var m2) ? m2.GetString()
                         : "Failed to create user account.";
-                var status = (int)res.StatusCode;
-                if (status == 422 && msg?.Contains("already registered", StringComparison.OrdinalIgnoreCase) == true)
+                if ((int)res.StatusCode == 422 && msg?.Contains("already registered", StringComparison.OrdinalIgnoreCase) == true)
                     return Conflict(new { error = "A user with this email address already exists." });
-                return StatusCode(status, new { error = msg });
+                return StatusCode((int)res.StatusCode, new { error = msg });
             }
-
             var userEl = JsonSerializer.Deserialize<JsonElement>(body);
             ownerId = Guid.Parse(userEl.GetProperty("id").GetString()!);
         }
@@ -157,20 +174,13 @@ public class AdminTenantsController(
             return StatusCode(502, new { error = "Failed to create user account. Please try again." });
         }
 
-        // 2. Generate a password-recovery link so the tenant can set their own password
+        // 2. Generate password-setup link
         string? setupLink = null;
         try
         {
-            var linkPayload = new
-            {
-                type        = "recovery",
-                email       = email,
-                redirect_to = $"{appUrl}/onboarding"
-            };
-
+            var linkPayload = new { type = "recovery", email, redirect_to = $"{appUrl}/onboarding" };
             var json    = JsonSerializer.Serialize(linkPayload, JsonOptions);
             var content = new StringContent(json, Encoding.UTF8, "application/json");
-
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/generate_link");
             req.Content = content;
             req.Headers.Add("apikey", serviceRoleKey);
@@ -178,7 +188,6 @@ public class AdminTenantsController(
 
             var res  = await httpClient.SendAsync(req, ct);
             var body = await res.Content.ReadAsStringAsync(ct);
-
             if (res.IsSuccessStatusCode)
             {
                 var linkEl = JsonSerializer.Deserialize<JsonElement>(body);
@@ -187,10 +196,10 @@ public class AdminTenantsController(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not generate setup link for {Email} — will omit from email", email);
+            logger.LogWarning(ex, "Could not generate setup link for {Email}", email);
         }
 
-        // 3. Insert tenant + public user + tenant_user + user_role
+        // 3. Insert tenant, user, roles, subscription, and action tokens
         var tenantId = Guid.NewGuid();
         var slug     = GenerateSlug(request.BusinessName, tenantId);
         var now      = DateTime.UtcNow;
@@ -198,10 +207,11 @@ public class AdminTenantsController(
         using var conn = dapperContext.CreateConnection();
 
         await conn.ExecuteAsync("""
-            INSERT INTO public.tenants (id, name, slug, owner_id, phone, default_currency, is_active, onboarding_completed, created_at, updated_at)
-            VALUES (@Id, @Name, @Slug, @OwnerId, @Phone, 'PHP', TRUE, FALSE, @Now, @Now)
+            INSERT INTO public.tenants
+                (id, name, slug, owner_id, phone, default_currency, is_active, onboarding_completed, onboarded_by_email, created_at, updated_at)
+            VALUES (@Id, @Name, @Slug, @OwnerId, @Phone, 'PHP', TRUE, FALSE, @OnboardedBy, @Now, @Now)
             """,
-            new { Id = tenantId, Name = request.BusinessName, Slug = slug, OwnerId = ownerId, Phone = request.Phone, Now = now });
+            new { Id = tenantId, Name = request.BusinessName, Slug = slug, OwnerId = ownerId, Phone = request.Phone, OnboardedBy = engineerEmail, Now = now });
 
         await conn.ExecuteAsync("""
             INSERT INTO public.users (id, email, full_name, is_active, created_at, updated_at)
@@ -222,17 +232,42 @@ public class AdminTenantsController(
             """,
             new { UserId = ownerId, TenantId = tenantId, Now = now });
 
+        await conn.ExecuteAsync("""
+            INSERT INTO public.tenant_subscriptions (id, tenant_id, plan_tier, status, created_at, updated_at)
+            VALUES (gen_random_uuid(), @TenantId, @PlanTier, 'active', @Now, @Now)
+            ON CONFLICT (tenant_id) DO UPDATE SET plan_tier = EXCLUDED.plan_tier, updated_at = EXCLUDED.updated_at
+            """,
+            new { TenantId = tenantId, PlanTier = planTier, Now = now });
+
+        var cancelToken    = Guid.NewGuid();
+        var wrongInfoToken = Guid.NewGuid();
+        var expiresAt      = now.AddDays(7);
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.onboarding_tokens (id, tenant_id, token, action, expires_at, created_at, updated_at)
+            VALUES (gen_random_uuid(), @TenantId, @Token, @Action, @ExpiresAt, @Now, @Now)
+            """,
+            new[] {
+                new { TenantId = tenantId, Token = cancelToken,    Action = "cancel",     ExpiresAt = expiresAt, Now = now },
+                new { TenantId = tenantId, Token = wrongInfoToken, Action = "wrong_info",  ExpiresAt = expiresAt, Now = now },
+            });
+
         logger.LogInformation(
-            "Admin onboarded tenant {TenantId} for {Email} (owner {OwnerId})",
-            tenantId, email, ownerId);
+            "Admin onboarded tenant {TenantId} ({Plan}) for {Email}", tenantId, planTier, email);
 
         // 4. Send welcome email
         try
         {
+            var cancelLink    = $"{appUrl}/onboard/cancel?token={cancelToken}";
+            var wrongInfoLink = $"{appUrl}/onboard/wrong-info?token={wrongInfoToken}";
             await emailService.SendAsync(new EmailMessage(
                 To:       email,
                 Subject:  $"Welcome to Coeurva, {request.FirstName}!",
-                HtmlBody: BuildWelcomeEmail(request.FirstName, request.BusinessName, setupLink, appUrl)
+                HtmlBody: BuildWelcomeEmail(
+                    request.FirstName, request.BusinessName,
+                    email, request.Phone,
+                    planTier, setupLink,
+                    cancelLink, wrongInfoLink, appUrl)
             ), ct);
         }
         catch (Exception ex)
@@ -243,69 +278,281 @@ public class AdminTenantsController(
         return Ok(new { tenantId, message = "Tenant onboarded and welcome email sent." });
     }
 
-    private static string BuildWelcomeEmail(string firstName, string businessName, string? setupLink, string appUrl) => $"""
-        <div style="font-family:sans-serif;max-width:560px;margin:0 auto;padding:40px 24px;color:#374151">
-          <div style="margin-bottom:32px">
-            <span style="font-size:22px;font-weight:700;color:#14408C;font-family:sans-serif">Coeurva</span>
+    // ── Onboarding tickets ────────────────────────────────────────────────────
+
+    [HttpGet("onboarding-tickets")]
+    public async Task<IActionResult> ListOnboardingTickets([FromQuery] string? status = "open")
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var rows = await conn.QueryAsync<OnboardingTicketRow>("""
+            SELECT
+                ot.id               AS TicketId,
+                ot.tenant_id        AS TenantId,
+                t.name              AS BusinessName,
+                u.email             AS OwnerEmail,
+                ot.assigned_to_email AS AssignedToEmail,
+                ot.message          AS Message,
+                ot.status           AS Status,
+                ot.created_at       AS CreatedAt,
+                ot.resolved_at      AS ResolvedAt
+            FROM public.onboarding_tickets ot
+            JOIN public.tenants t ON t.id = ot.tenant_id
+            LEFT JOIN auth.users u ON u.id = t.owner_id
+            WHERE (@Status IS NULL OR ot.status = @Status)
+            ORDER BY ot.created_at DESC
+            LIMIT 100
+            """,
+            new { Status = status });
+
+        return Ok(rows);
+    }
+
+    [HttpGet("onboarding-tickets/{ticketId:guid}")]
+    public async Task<IActionResult> GetOnboardingTicket(Guid ticketId)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var row = await conn.QuerySingleOrDefaultAsync<dynamic>("""
+            SELECT
+                ot.id                   AS TicketId,
+                ot.tenant_id            AS TenantId,
+                t.name                  AS BusinessName,
+                t.phone                 AS Phone,
+                u.email                 AS OwnerEmail,
+                ot.assigned_to_email    AS AssignedToEmail,
+                ot.message              AS Message,
+                ot.status               AS Status,
+                ot.created_at           AS CreatedAt,
+                ot.resolved_at          AS ResolvedAt,
+                s.plan_tier             AS PlanTier,
+                pu.full_name            AS FullName
+            FROM public.onboarding_tickets ot
+            JOIN public.tenants t ON t.id = ot.tenant_id
+            LEFT JOIN auth.users u ON u.id = t.owner_id
+            LEFT JOIN public.users pu ON pu.id = t.owner_id
+            LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = ot.tenant_id
+            WHERE ot.id = @TicketId
+            """,
+            new { TicketId = ticketId });
+
+        if (row is null) return NotFound(new { error = "Ticket not found." });
+
+        return Ok(row);
+    }
+
+    [HttpPost("onboarding-tickets/{ticketId:guid}/resolve")]
+    public async Task<IActionResult> ResolveOnboardingTicket(
+        Guid ticketId,
+        [FromBody] ResolveTicketRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.BusinessName)) return BadRequest(new { error = "Business name is required." });
+
+        var ticket = await db.OnboardingTickets.Include(t => t.Tenant).FirstOrDefaultAsync(t => t.Id == ticketId, ct);
+        if (ticket is null)    return NotFound(new { error = "Ticket not found." });
+        if (ticket.Status != "open") return Conflict(new { error = "Ticket is already resolved." });
+
+        var supabaseUrl    = configuration["SUPABASE_URL"]             ?? throw new InvalidOperationException("SUPABASE_URL not configured.");
+        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"] ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY not configured.");
+        var appUrl         = configuration["APP_URL"] ?? "https://app.coeurva.com";
+
+        var validPlans = new[] { "free", "starter", "pro", "business", "enterprise" };
+        var planTier   = request.PlanTier?.ToLowerInvariant() ?? "free";
+        if (!validPlans.Contains(planTier)) return BadRequest(new { error = "Invalid plan tier." });
+
+        var now      = DateTime.UtcNow;
+        var tenantId = ticket.TenantId;
+
+        // Update tenant info
+        using var conn = dapperContext.CreateConnection();
+        await conn.ExecuteAsync("""
+            UPDATE public.tenants
+            SET name = @Name, phone = @Phone, updated_at = @Now
+            WHERE id = @TenantId
+            """,
+            new { Name = request.BusinessName, Phone = request.Phone, TenantId = tenantId, Now = now });
+
+        await conn.ExecuteAsync("""
+            UPDATE public.tenant_subscriptions
+            SET plan_tier = @PlanTier, updated_at = @Now
+            WHERE tenant_id = @TenantId
+            """,
+            new { PlanTier = planTier, TenantId = tenantId, Now = now });
+
+        // Get owner email for the new welcome email
+        var ownerEmail = await conn.ExecuteScalarAsync<string>(
+            "SELECT email FROM auth.users WHERE id = (SELECT owner_id FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId }) ?? "";
+
+        // Invalidate existing action tokens and create new ones
+        await conn.ExecuteAsync(
+            "UPDATE public.onboarding_tokens SET used_at = @Now, updated_at = @Now WHERE tenant_id = @TenantId AND used_at IS NULL",
+            new { TenantId = tenantId, Now = now });
+
+        var cancelToken    = Guid.NewGuid();
+        var wrongInfoToken = Guid.NewGuid();
+        var expiresAt      = now.AddDays(7);
+
+        await conn.ExecuteAsync("""
+            INSERT INTO public.onboarding_tokens (id, tenant_id, token, action, expires_at, created_at, updated_at)
+            VALUES (gen_random_uuid(), @TenantId, @Token, @Action, @ExpiresAt, @Now, @Now)
+            """,
+            new[] {
+                new { TenantId = tenantId, Token = cancelToken,    Action = "cancel",    ExpiresAt = expiresAt, Now = now },
+                new { TenantId = tenantId, Token = wrongInfoToken, Action = "wrong_info", ExpiresAt = expiresAt, Now = now },
+            });
+
+        // Mark ticket resolved
+        ticket.Status     = "resolved";
+        ticket.ResolvedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        // Generate new password-setup link
+        string? setupLink = null;
+        try
+        {
+            var linkPayload = new { type = "recovery", email = ownerEmail, redirect_to = $"{appUrl}/onboarding" };
+            var json    = JsonSerializer.Serialize(linkPayload, JsonOptions);
+            var content = new StringContent(json, Encoding.UTF8, "application/json");
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/generate_link");
+            req.Content = content;
+            req.Headers.Add("apikey", serviceRoleKey);
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+            var res  = await httpClient.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+            if (res.IsSuccessStatusCode)
+            {
+                var linkEl = JsonSerializer.Deserialize<JsonElement>(body);
+                setupLink = linkEl.TryGetProperty("action_link", out var al) ? al.GetString() : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not generate setup link after ticket resolution for tenant {TenantId}", tenantId);
+        }
+
+        // Get updated full name
+        var fullName  = await conn.ExecuteScalarAsync<string>(
+            "SELECT full_name FROM public.users WHERE id = (SELECT owner_id FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId }) ?? "";
+        var firstName = fullName.Split(' ').FirstOrDefault() ?? fullName;
+
+        try
+        {
+            var cancelLink    = $"{appUrl}/onboard/cancel?token={cancelToken}";
+            var wrongInfoLink = $"{appUrl}/onboard/wrong-info?token={wrongInfoToken}";
+            await emailService.SendAsync(new EmailMessage(
+                To:       ownerEmail,
+                Subject:  $"Your Coeurva account has been updated, {firstName}!",
+                HtmlBody: BuildWelcomeEmail(
+                    firstName, request.BusinessName,
+                    ownerEmail, request.Phone,
+                    planTier, setupLink,
+                    cancelLink, wrongInfoLink, appUrl,
+                    isResend: true)
+            ), ct);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Ticket {TicketId} resolved but re-send email failed", ticketId);
+        }
+
+        logger.LogInformation("Onboarding ticket {TicketId} resolved for tenant {TenantId}", ticketId, tenantId);
+        return Ok(new { message = "Ticket resolved and updated email sent to tenant." });
+    }
+
+    // ── Email templates ───────────────────────────────────────────────────────
+
+    private static string PlanLabel(string tier) => tier.ToLowerInvariant() switch
+    {
+        "starter"    => "Starter",
+        "pro"        => "Pro",
+        "business"   => "Business",
+        "enterprise" => "Enterprise",
+        _            => "Free",
+    };
+
+    internal static string BuildWelcomeEmail(
+        string firstName, string businessName,
+        string email, string? phone,
+        string planTier, string? setupLink,
+        string cancelLink, string wrongInfoLink, string appUrl,
+        bool isResend = false)
+    {
+        var planLabel  = PlanLabel(planTier);
+        var headingMsg = isResend
+            ? $"Your account has been updated, {firstName}!"
+            : $"Welcome to Coeurva, {firstName}!";
+        var subMsg = isResend
+            ? $"Our support team has updated your account details for <strong>{businessName}</strong>. Please review the information below and choose how to proceed."
+            : $"Your account for <strong>{businessName}</strong> has been created by our support team. Please review the details below and choose how to proceed.";
+
+        return $"""
+        <div style="font-family:sans-serif;max-width:580px;margin:0 auto;padding:40px 24px;color:#374151">
+          <div style="margin-bottom:28px">
+            <span style="font-size:22px;font-weight:700;color:#14408C">Coeurva</span>
           </div>
 
-          <h1 style="font-size:22px;font-weight:700;color:#1C2A4A;margin:0 0 8px">Welcome to Coeurva, {firstName}!</h1>
-          <p style="color:#6b7280;margin:0 0 28px">
-            Your account for <strong>{businessName}</strong> has been created by our support team.
-            Follow the steps below to get started.
-          </p>
+          <h1 style="font-size:21px;font-weight:700;color:#1C2A4A;margin:0 0 8px">{headingMsg}</h1>
+          <p style="color:#6b7280;margin:0 0 24px;line-height:1.6">{subMsg}</p>
 
-          <div style="background:#f9fafb;border-radius:10px;padding:24px;margin-bottom:28px">
-            <div style="display:flex;gap:16px;margin-bottom:20px">
-              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
-                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">1</div>
-              <div>
-                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Set your password</strong></p>
-                <p style="color:#6b7280;font-size:14px;margin:0">
-                  Click the button below to set a secure password for your account. This link is valid for 24 hours.
-                </p>
-              </div>
-            </div>
-            <div style="display:flex;gap:16px;margin-bottom:20px">
-              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
-                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">2</div>
-              <div>
-                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Log in to your account</strong></p>
-                <p style="color:#6b7280;font-size:14px;margin:0">
-                  Once your password is set, log in at <a href="{appUrl}" style="color:#14408C">{appUrl}</a> using your email address.
-                </p>
-              </div>
-            </div>
-            <div style="display:flex;gap:16px">
-              <div style="flex-shrink:0;width:28px;height:28px;border-radius:50%;background:#14408C;color:white;
-                          display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;line-height:28px;text-align:center">3</div>
-              <div>
-                <p style="font-weight:600;color:#1C2A4A;margin:4px 0 4px"><strong>Complete your business profile</strong></p>
-                <p style="color:#6b7280;font-size:14px;margin:0">
-                  After logging in, you'll be guided through a quick onboarding to add your business details, preferences, and any remaining information.
-                </p>
-              </div>
-            </div>
+          <!-- Account summary card -->
+          <div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:20px;margin-bottom:24px">
+            <p style="font-weight:700;color:#1C2A4A;margin:0 0 14px;font-size:13px;text-transform:uppercase;letter-spacing:0.05em">Your Account Details</p>
+            <table style="width:100%;font-size:14px;border-collapse:collapse">
+              <tr><td style="color:#6b7280;padding:4px 0;width:130px">Business</td><td style="color:#1C2A4A;font-weight:600">{businessName}</td></tr>
+              <tr><td style="color:#6b7280;padding:4px 0">Email</td><td style="color:#1C2A4A">{email}</td></tr>
+              {(phone is not null ? $"<tr><td style=\"color:#6b7280;padding:4px 0\">Phone</td><td style=\"color:#1C2A4A\">{phone}</td></tr>" : "")}
+              <tr><td style="color:#6b7280;padding:4px 0">Plan</td>
+                  <td><span style="display:inline-block;background:#dbeafe;color:#1e40af;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:700">{planLabel}</span></td>
+              </tr>
+            </table>
           </div>
 
-          {(setupLink is not null ? $"""
-          <a href="{setupLink}"
-             style="display:inline-block;background:#14408C;color:white;padding:13px 28px;
-                    border-radius:7px;text-decoration:none;font-weight:600;font-size:15px;margin-bottom:28px">
-            Set my password
-          </a>
-          """ : $"""
-          <p style="color:#ef4444;font-size:13px;margin-bottom:28px">
-            We couldn't generate your setup link automatically. Please contact our support team at
-            <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a> and we'll send it to you right away.
-          </p>
-          """)}
+          <!-- Steps -->
+          <div style="background:#f0f4ff;border-radius:10px;padding:20px;margin-bottom:24px">
+            <p style="font-weight:700;color:#1C2A4A;margin:0 0 14px;font-size:13px;text-transform:uppercase;letter-spacing:0.05em">Getting Started</p>
+            {Step(1, "Set your password", "Click \"Complete My Onboarding\" below to set a secure password. This link is valid for 7 days.")}
+            {Step(2, "Log in to Coeurva", $"Once your password is set, log in at {appUrl} using your email address.")}
+            {Step(3, "Complete your profile", "You'll be guided through a short setup to add any remaining business details.")}
+          </div>
 
-          <p style="color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;padding-top:20px;margin:0">
-            This email was sent by the Coeurva support team on behalf of your account setup.
-            If you did not expect this, please contact us at
+          <!-- Primary CTA -->
+          {(setupLink is not null
+            ? $"""<a href="{setupLink}" style="display:inline-block;background:#14408C;color:white;padding:13px 28px;border-radius:7px;text-decoration:none;font-weight:700;font-size:15px;margin-bottom:20px">Complete My Onboarding</a>"""
+            : """<p style="color:#ef4444;font-size:13px;margin-bottom:20px">We couldn't generate your setup link. Please contact <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a>.</p>"""
+          )}
+
+          <!-- Secondary actions -->
+          <div style="border-top:1px solid #e5e7eb;padding-top:20px;margin-top:8px">
+            <p style="font-size:13px;color:#6b7280;margin:0 0 12px">Not ready, or something doesn't look right?</p>
+            <a href="{cancelLink}"
+               style="display:inline-block;background:#f1f5f9;color:#475569;padding:9px 18px;border-radius:7px;text-decoration:none;font-size:13px;font-weight:600;margin-right:10px;margin-bottom:8px">
+              Cancel Onboarding
+            </a>
+            <a href="{wrongInfoLink}"
+               style="display:inline-block;background:#f1f5f9;color:#475569;padding:9px 18px;border-radius:7px;text-decoration:none;font-size:13px;font-weight:600;margin-bottom:8px">
+              Wrong Information Entered
+            </a>
+          </div>
+
+          <p style="color:#9ca3af;font-size:12px;border-top:1px solid #e5e7eb;padding-top:20px;margin-top:20px">
+            This email was sent by the Coeurva support team. If you didn't expect this, contact us at
             <a href="mailto:support@coeurva.com" style="color:#14408C">support@coeurva.com</a>.
           </p>
+        </div>
+        """;
+    }
+
+    private static string Step(int n, string title, string desc) => $"""
+        <div style="display:flex;gap:14px;margin-bottom:14px">
+          <div style="flex-shrink:0;width:24px;height:24px;border-radius:50%;background:#14408C;color:white;
+                      text-align:center;line-height:24px;font-size:12px;font-weight:700">{n}</div>
+          <div>
+            <strong style="color:#1C2A4A;font-size:14px">{title}</strong>
+            <p style="color:#6b7280;font-size:13px;margin:2px 0 0">{desc}</p>
+          </div>
         </div>
         """;
 
@@ -313,16 +560,13 @@ public class AdminTenantsController(
     {
         var base64 = Convert.ToBase64String(tenantId.ToByteArray())
             .Replace("/", "").Replace("+", "").Replace("=", "");
-
         var slug = businessName.ToLowerInvariant();
         slug = System.Text.RegularExpressions.Regex.Replace(slug, @"[^a-z0-9\s-]", "");
         slug = System.Text.RegularExpressions.Regex.Replace(slug, @"\s+", "-");
         slug = slug.Trim('-');
         if (slug.Length > 60) slug = slug[..60].TrimEnd('-');
-
         return $"{slug}-{base64[..6]}";
     }
-
 
     [HttpGet("tenants")]
     public async Task<IActionResult> SearchTenants([FromQuery] string? q)

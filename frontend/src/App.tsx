@@ -32,6 +32,10 @@ import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
 import { AuditLogPage } from './pages/settings/AuditLog'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
+import { OnboardCancelPage } from './pages/OnboardCancelPage'
+import { OnboardWrongInfoPage } from './pages/OnboardWrongInfoPage'
+import { OnboardingTicketsPage } from './pages/admin/OnboardingTicketsPage'
+import { OnboardingTicketDetailPage } from './pages/admin/OnboardingTicketDetailPage'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 import { RequireRole } from './components/auth/RequireRole'
 import { ToastProvider } from './contexts/ToastContext'
@@ -60,6 +64,8 @@ export default function App() {
           <Route path="errors" element={<AdminDashboardPage />} />
           <Route path="activity" element={<AdminDashboardPage />} />
           <Route path="users" element={<AdminDashboardPage />} />
+          <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
+          <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
         </Route>
 
         <Route
@@ -80,6 +86,8 @@ export default function App() {
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/join" element={<ToastProvider><JoinAcceptPage /></ToastProvider>} />
+        <Route path="/onboard/cancel" element={<OnboardCancelPage />} />
+        <Route path="/onboard/wrong-info" element={<OnboardWrongInfoPage />} />
 
         <Route element={<AuthenticatedLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
