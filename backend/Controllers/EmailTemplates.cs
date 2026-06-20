@@ -193,10 +193,15 @@ internal static class EmailTemplates
         $"</td></tr></table>";
 
     internal static string BuildTicketEmail(
-        string businessName, string ownerEmail, string? phone, string? message, string appUrl)
+        string businessName, string ownerEmail, string? phone, string? message, string appUrl,
+        string? requestedEmail = null)
     {
         var phoneRow = phone is not null
             ? $"<tr><td style=\"width:120px;padding:5px 0;font-size:13px;color:#6B7280;vertical-align:top;font-family:Arial,Helvetica,sans-serif;\">Phone</td><td style=\"padding:5px 0;font-size:13px;color:#1C2A4A;font-family:Arial,Helvetica,sans-serif;\">{phone}</td></tr>"
+            : string.Empty;
+
+        var requestedEmailBlock = !string.IsNullOrWhiteSpace(requestedEmail)
+            ? $"<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;margin-bottom:24px;\"><tr><td style=\"padding:16px 20px;\"><p style=\"margin:0 0 4px;font-size:11px;font-weight:700;color:#1D4ED8;text-transform:uppercase;letter-spacing:0.07em;font-family:Arial,Helvetica,sans-serif;\">Requested Email Change</p><p style=\"margin:0;font-size:14px;color:#1E40AF;font-weight:600;font-family:Arial,Helvetica,sans-serif;\">{requestedEmail}</p><p style=\"margin:4px 0 0;font-size:12px;color:#3B82F6;font-family:Arial,Helvetica,sans-serif;\">The tenant wants to use this email instead of <span style=\"text-decoration:line-through;\">{ownerEmail}</span></p></td></tr></table>"
             : string.Empty;
 
         var messageBlock = !string.IsNullOrWhiteSpace(message)
@@ -276,6 +281,9 @@ internal static class EmailTemplates
                           </td>
                         </tr>
                       </table>
+
+                      <!-- Requested email change -->
+                      {requestedEmailBlock}
 
                       <!-- Tenant's message -->
                       {messageBlock}

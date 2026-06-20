@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Coeurva.Api.Controllers;
 
-public record WrongInfoRequest(Guid Token, string? Message);
+public record WrongInfoRequest(Guid Token, string? Message, string? RequestedEmail);
 
 [ApiController]
 [Route("api/onboard")]
@@ -160,6 +160,7 @@ public class OnboardingActionsController(
             TenantId        = tkn.TenantId,
             AssignedToEmail = engineerEmail,
             Message         = request.Message?.Trim(),
+            RequestedEmail  = string.IsNullOrWhiteSpace(request.RequestedEmail) ? null : request.RequestedEmail.Trim().ToLowerInvariant(),
             Status          = "open",
         });
 
@@ -176,7 +177,7 @@ public class OnboardingActionsController(
             await emailService.SendAsync(new EmailMessage(
                 To:       engineerEmail,
                 Subject:  $"Support ticket: Wrong information reported for {tkn.Tenant.Name}",
-                HtmlBody: BuildTicketEmail(tkn.Tenant.Name, ownerEmail, tkn.Tenant.Phone, request.Message, appUrl)
+                HtmlBody: BuildTicketEmail(tkn.Tenant.Name, ownerEmail, tkn.Tenant.Phone, request.Message, appUrl, request.RequestedEmail?.Trim())
             ), ct);
         }
         catch (Exception ex)
@@ -191,6 +192,6 @@ public class OnboardingActionsController(
         return Ok(new { message = "Your report has been submitted. Our support team will review it and reach out shortly." });
     }
 
-    private static string BuildTicketEmail(string businessName, string ownerEmail, string? phone, string? message, string appUrl)
-        => EmailTemplates.BuildTicketEmail(businessName, ownerEmail, phone, message, appUrl);
+    private static string BuildTicketEmail(string businessName, string ownerEmail, string? phone, string? message, string appUrl, string? requestedEmail = null)
+        => EmailTemplates.BuildTicketEmail(businessName, ownerEmail, phone, message, appUrl, requestedEmail);
 }

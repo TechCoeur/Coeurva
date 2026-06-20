@@ -16,6 +16,7 @@ export function OnboardWrongInfoPage() {
   const [email,        setEmail]        = useState('')
   const [phone,        setPhone]        = useState<string | null>(null)
   const [planTier,     setPlanTier]     = useState('free')
+  const [requestedEmail, setRequestedEmail] = useState('')
   const [message,      setMessage]      = useState('')
   const [errorMsg,     setErrorMsg]     = useState('')
   const [submitting,   setSubmitting]   = useState(false)
@@ -43,7 +44,11 @@ export function OnboardWrongInfoPage() {
       const res = await fetch(`${import.meta.env.VITE_API_URL}/api/onboard/wrong-info`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, message: message.trim() || null }),
+        body: JSON.stringify({
+          token,
+          message: message.trim() || null,
+          requestedEmail: requestedEmail.trim() || null,
+        }),
       })
       if (!res.ok) {
         const d = await res.json().catch(() => ({}))
@@ -87,6 +92,23 @@ export function OnboardWrongInfoPage() {
               <div className="onboard-summary-row"><span>Email</span><span>{email}</span></div>
               {phone && <div className="onboard-summary-row"><span>Phone</span><span>{phone}</span></div>}
               <div className="onboard-summary-row"><span>Plan</span><span className="onboard-plan-badge">{PLAN_LABELS[planTier] ?? planTier}</span></div>
+            </div>
+
+            <div className="onboard-field">
+              <label className="onboard-label" htmlFor="wi-email">
+                Preferred email address <span style={{ color: '#9ca3af', fontWeight: 400 }}>(optional)</span>
+              </label>
+              <input
+                id="wi-email"
+                type="email"
+                className="onboard-input"
+                value={requestedEmail}
+                onChange={e => setRequestedEmail(e.target.value)}
+                placeholder={email}
+              />
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: '#6B7280' }}>
+                Leave blank to keep your current email. Fill this in if you'd like to use a different email to log in to Coeurva.
+              </p>
             </div>
 
             <div className="onboard-field">

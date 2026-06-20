@@ -16,6 +16,7 @@ interface TicketDetail {
   ownerEmail: string
   assignedToEmail: string
   message: string | null
+  requestedEmail: string | null
   status: string
   planTier: string
   createdAt: string
@@ -162,10 +163,22 @@ export function OnboardingTicketDetailPage() {
             </div>
           </div>
 
+          {ticket.requestedEmail && (
+            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: '12px 16px', marginBottom: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Requested Email Change
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E40AF' }}>{ticket.requestedEmail}</div>
+              <div style={{ fontSize: 12, color: '#3B82F6', marginTop: 2 }}>
+                Tenant wants to use this instead of <span style={{ textDecoration: 'line-through' }}>{ticket.ownerEmail}</span>. Update in Supabase Auth, then resolve.
+              </div>
+            </div>
+          )}
+
           <div className="admin-modal-field">
-            <label className="admin-modal-label">Email address</label>
+            <label className="admin-modal-label">Current email address</label>
             <input className="admin-modal-input" value={ticket.ownerEmail} disabled style={{ background: '#f8fafc', color: '#94a3b8' }} />
-            <span style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Email cannot be changed here — contact Supabase admin if needed.</span>
+            <span style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Update the email in Supabase Auth if a change was requested above.</span>
           </div>
 
           <div className="admin-modal-field">
