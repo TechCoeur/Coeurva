@@ -401,16 +401,16 @@ public class AdminTenantsController(
         var newEmail = string.IsNullOrWhiteSpace(request.NewEmail) ? null : request.NewEmail.Trim().ToLowerInvariant();
         if (newEmail is not null)
         {
-            var ownerId = await conn.ExecuteScalarAsync<string>(
+            var ownerId = await conn.ExecuteScalarAsync<Guid?>(
                 "SELECT owner_id FROM public.tenants WHERE id = @TenantId",
                 new { TenantId = tenantId });
 
-            if (ownerId is not null)
+            if (ownerId is not null && ownerId != Guid.Empty)
             {
                 try
                 {
                     var emailPayload = JsonSerializer.Serialize(new { email = newEmail }, JsonOptions);
-                    using var emailReq = new HttpRequestMessage(HttpMethod.Put, $"{supabaseUrl}/auth/v1/admin/users/{ownerId}");
+                    using var emailReq = new HttpRequestMessage(HttpMethod.Put, $"{supabaseUrl}/auth/v1/admin/users/{ownerId!.Value}");
                     emailReq.Content = new StringContent(emailPayload, Encoding.UTF8, "application/json");
                     emailReq.Headers.Add("apikey", serviceRoleKey);
                     emailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
