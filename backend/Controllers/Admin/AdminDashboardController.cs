@@ -64,11 +64,11 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                 )::int                                                              AS NewThisWeek,
                 COUNT(DISTINCT tu.tenant_id) FILTER (
                     WHERE au.last_sign_in_at >= NOW() - INTERVAL '30 days'
-                    AND t."OnboardingCompleted" = true
+                    AND t.onboarding_completed = true
                 )::int                                                              AS ActiveLast30Days,
-                COUNT(*) FILTER (WHERE t."OnboardingCompleted" = true)::int        AS TotalTenantsForPct,
+                COUNT(*) FILTER (WHERE t.onboarding_completed = true)::int        AS TotalTenantsForPct,
                 0                                                                   AS FailedJobsLast24H,
-                COUNT(*) FILTER (WHERE t."OnboardingCompleted" = false)::int       AS PendingOnboarding,
+                COUNT(*) FILTER (WHERE t.onboarding_completed = false)::int       AS PendingOnboarding,
                 (SELECT COUNT(*)::int FROM public.onboarding_cancellations)        AS CancelledOnboarding,
                 (SELECT COUNT(*)::int FROM public.tenants
                  WHERE created_at >= NOW() - INTERVAL '30 days')                   AS Last30
@@ -90,7 +90,7 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                 )::int                                                              AS Other
             FROM public.tenants t
             JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
-            WHERE t."OnboardingCompleted" = true;
+            WHERE t.onboarding_completed = true;
 
             -- 3. Daily new registrations — last 7 days
             SELECT
@@ -178,7 +178,7 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
             FROM public.tenants t
             LEFT JOIN auth.users u ON u.id = t.owner_id
             LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
-            WHERE t."OnboardingCompleted" = false
+            WHERE t.onboarding_completed = false
             ORDER BY t.created_at DESC
             """);
 
