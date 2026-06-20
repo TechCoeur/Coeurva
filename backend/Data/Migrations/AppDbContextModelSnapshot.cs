@@ -527,6 +527,10 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("message");
 
+                    b.Property<string>("RequestedEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("requested_email");
+
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resolved_at");

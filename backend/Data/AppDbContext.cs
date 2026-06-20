@@ -196,6 +196,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.TenantId).HasColumnName("tenant_id");
             entity.Property(e => e.AssignedToEmail).HasColumnName("assigned_to_email").HasMaxLength(254).IsRequired();
             entity.Property(e => e.Message).HasColumnName("message");
+            entity.Property(e => e.RequestedEmail).HasColumnName("requested_email");
             entity.Property(e => e.Status).HasColumnName("status").HasMaxLength(50).HasDefaultValue("open");
             entity.Property(e => e.ResolvedAt).HasColumnName("resolved_at");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
