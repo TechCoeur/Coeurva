@@ -37,6 +37,7 @@ export function OnboardingTicketDetailPage() {
   // Editable fields
   const [firstName,    setFirstName]    = useState('')
   const [lastName,     setLastName]     = useState('')
+  const [email,        setEmail]        = useState('')
   const [phone,        setPhone]        = useState('')
   const [businessName, setBusinessName] = useState('')
   const [planTier,     setPlanTier]     = useState('free')
@@ -52,6 +53,7 @@ export function OnboardingTicketDetailPage() {
         const parts = (d.fullName ?? '').split(' ')
         setFirstName(parts[0] ?? '')
         setLastName(parts.slice(1).join(' ') ?? '')
+        setEmail(d.requestedEmail ?? d.ownerEmail ?? '')
         setPhone(d.phone ?? '')
         setBusinessName(d.businessName)
         setPlanTier(d.planTier ?? 'free')
@@ -72,6 +74,7 @@ export function OnboardingTicketDetailPage() {
           body: JSON.stringify({
             firstName:    firstName.trim(),
             lastName:     lastName.trim(),
+            newEmail:     email.trim() || null,
             phone:        phone.trim() || null,
             businessName: businessName.trim(),
             planTier,
@@ -163,22 +166,27 @@ export function OnboardingTicketDetailPage() {
             </div>
           </div>
 
-          {ticket.requestedEmail && (
-            <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: '12px 16px', marginBottom: 4 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: '#1D4ED8', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
-                Requested Email Change
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#1E40AF' }}>{ticket.requestedEmail}</div>
-              <div style={{ fontSize: 12, color: '#3B82F6', marginTop: 2 }}>
-                Tenant wants to use this instead of <span style={{ textDecoration: 'line-through' }}>{ticket.ownerEmail}</span>. Update in Supabase Auth, then resolve.
-              </div>
-            </div>
-          )}
-
           <div className="admin-modal-field">
-            <label className="admin-modal-label">Current email address</label>
-            <input className="admin-modal-input" value={ticket.ownerEmail} disabled style={{ background: '#f8fafc', color: '#94a3b8' }} />
-            <span style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>Update the email in Supabase Auth if a change was requested above.</span>
+            <label className="admin-modal-label" htmlFor="td-email">
+              Email address
+              {ticket.requestedEmail && ticket.requestedEmail !== ticket.ownerEmail && (
+                <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, color: '#1D4ED8', background: '#EFF6FF', padding: '2px 7px', borderRadius: 10 }}>
+                  Change requested
+                </span>
+              )}
+            </label>
+            <input
+              id="td-email"
+              type="email"
+              className="admin-modal-input"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+            />
+            {ticket.requestedEmail && ticket.requestedEmail !== ticket.ownerEmail && (
+              <span style={{ fontSize: 11, color: '#3B82F6', marginTop: 2 }}>
+                Pre-filled with tenant's requested email (was: {ticket.ownerEmail})
+              </span>
+            )}
           </div>
 
           <div className="admin-modal-field">

@@ -113,6 +113,7 @@ public record OnboardingTicketDetail(
 public record ResolveTicketRequest(
     string FirstName,
     string LastName,
+    string? NewEmail,
     string? Phone,
     string BusinessName,
     string PlanTier);
@@ -396,8 +397,41 @@ public class AdminTenantsController(
             """,
             new { PlanTier = planTier, TenantId = tenantId, Now = now });
 
-        // Get owner email for the new welcome email
-        var ownerEmail = await conn.ExecuteScalarAsync<string>(
+        // Update email in Supabase Auth if a new one was provided
+        var newEmail = string.IsNullOrWhiteSpace(request.NewEmail) ? null : request.NewEmail.Trim().ToLowerInvariant();
+        if (newEmail is not null)
+        {
+            var ownerId = await conn.ExecuteScalarAsync<string>(
+                "SELECT owner_id FROM public.tenants WHERE id = @TenantId",
+                new { TenantId = tenantId });
+
+            if (ownerId is not null)
+            {
+                try
+                {
+                    var emailPayload = JsonSerializer.Serialize(new { email = newEmail }, JsonOptions);
+                    using var emailReq = new HttpRequestMessage(HttpMethod.Put, $"{supabaseUrl}/auth/v1/admin/users/{ownerId}");
+                    emailReq.Content = new StringContent(emailPayload, Encoding.UTF8, "application/json");
+                    emailReq.Headers.Add("apikey", serviceRoleKey);
+                    emailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+                    var emailRes = await httpClient.SendAsync(emailReq, ct);
+                    if (!emailRes.IsSuccessStatusCode)
+                    {
+                        var errBody = await emailRes.Content.ReadAsStringAsync(ct);
+                        logger.LogWarning("Failed to update email for user {UserId}: {Body}", ownerId, errBody);
+                        return BadRequest(new { error = "Could not update email in auth system. Please check the address and try again." });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Exception updating email for user {UserId}", ownerId);
+                    return BadRequest(new { error = "Could not update email in auth system." });
+                }
+            }
+        }
+
+        // Get owner email for the new welcome email (use updated address if changed)
+        var ownerEmail = newEmail ?? await conn.ExecuteScalarAsync<string>(
             "SELECT email FROM auth.users WHERE id = (SELECT owner_id FROM public.tenants WHERE id = @TenantId)",
             new { TenantId = tenantId }) ?? "";
 
