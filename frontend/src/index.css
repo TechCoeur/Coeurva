@@ -1657,8 +1657,11 @@ body {
   border-radius: 10px;
   padding: 18px 20px;
 }
-.dash-stat-card--warn { background: #fff8f0; border-color: #fde68a; }
-.dash-stat-card--ok   { background: #f0fdf4; border-color: #bbf7d0; }
+.dash-stat-card--warn      { background: #fff8f0; border-color: #fde68a; }
+.dash-stat-card--ok        { background: #f0fdf4; border-color: #bbf7d0; }
+.dash-stat-card--clickable { cursor: pointer; transition: box-shadow 0.15s, border-color 0.15s; }
+.dash-stat-card--clickable:hover { box-shadow: 0 4px 12px rgba(20,64,140,0.10); border-color: #a5b4fc; }
+.dash-stat-card--ghost     { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; }
 
 .dash-stat-label {
   font-size: 10px;

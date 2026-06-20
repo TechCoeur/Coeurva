@@ -36,6 +36,8 @@ import { OnboardCancelPage } from './pages/OnboardCancelPage'
 import { OnboardWrongInfoPage } from './pages/OnboardWrongInfoPage'
 import { OnboardingTicketsPage } from './pages/admin/OnboardingTicketsPage'
 import { OnboardingTicketDetailPage } from './pages/admin/OnboardingTicketDetailPage'
+import { OnboardingPendingPage } from './pages/admin/OnboardingPendingPage'
+import { OnboardingCancelledPage } from './pages/admin/OnboardingCancelledPage'
 import { AuthenticatedLayout } from './layouts/AuthenticatedLayout'
 import { RequireRole } from './components/auth/RequireRole'
 import { ToastProvider } from './contexts/ToastContext'
@@ -66,6 +68,8 @@ export default function App() {
           <Route path="users" element={<AdminDashboardPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
           <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
+          <Route path="onboarding-pending" element={<OnboardingPendingPage />} />
+          <Route path="onboarding-cancelled" element={<OnboardingCancelledPage />} />
         </Route>
 
         <Route

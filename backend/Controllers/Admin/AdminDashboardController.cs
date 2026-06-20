@@ -11,7 +11,9 @@ public record DashboardStats(
     int NewThisWeek,
     int ActiveLast30Days,
     int TotalTenantsForPct,
-    int FailedJobsLast24H);
+    int FailedJobsLast24H,
+    int PendingOnboarding,
+    int CancelledOnboarding);
 
 public record PlanBreakdown(
     int Starter,
@@ -21,6 +23,25 @@ public record PlanBreakdown(
     int Other);
 
 public record DailyRegistration(string Day, int Count);
+
+public record PendingTenantRow(
+    Guid TenantId,
+    string BusinessName,
+    string OwnerEmail,
+    string? Phone,
+    string PlanTier,
+    string? OnboardedByEmail,
+    bool HasOpenTicket,
+    DateTime CreatedAt);
+
+public record CancelledTenantRow(
+    Guid Id,
+    string BusinessName,
+    string OwnerEmail,
+    string? Phone,
+    string PlanTier,
+    string? OnboardedByEmail,
+    DateTime CancelledAt);
 
 [ApiController]
 [Route("api/admin")]
@@ -35,7 +56,7 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
         // All queries sent in a single round-trip via QueryMultiple
         using var multi = await conn.QueryMultipleAsync(
             """
-            -- 1. Stats (includes last30 as subquery to avoid a 4th trip)
+            -- 1. Stats
             SELECT
                 COUNT(*)::int                                                       AS TotalTenants,
                 COUNT(*) FILTER (
@@ -43,16 +64,19 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                 )::int                                                              AS NewThisWeek,
                 COUNT(DISTINCT tu.tenant_id) FILTER (
                     WHERE au.last_sign_in_at >= NOW() - INTERVAL '30 days'
+                    AND t."OnboardingCompleted" = true
                 )::int                                                              AS ActiveLast30Days,
-                COUNT(*)::int                                                       AS TotalTenantsForPct,
+                COUNT(*) FILTER (WHERE t."OnboardingCompleted" = true)::int        AS TotalTenantsForPct,
                 0                                                                   AS FailedJobsLast24H,
+                COUNT(*) FILTER (WHERE t."OnboardingCompleted" = false)::int       AS PendingOnboarding,
+                (SELECT COUNT(*)::int FROM public.onboarding_cancellations)        AS CancelledOnboarding,
                 (SELECT COUNT(*)::int FROM public.tenants
                  WHERE created_at >= NOW() - INTERVAL '30 days')                   AS Last30
             FROM public.tenants t
             LEFT JOIN public.tenant_users tu ON tu.tenant_id = t.id AND tu.is_active = true
             LEFT JOIN auth.users au ON au.id = tu.user_id;
 
-            -- 2. Plan breakdown
+            -- 2. Plan breakdown — only fully onboarded tenants
             SELECT
                 COUNT(*) FILTER (
                     WHERE LOWER(s.plan_tier) IN ('starter','free')
@@ -65,7 +89,8 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                        OR LOWER(s.plan_tier) NOT IN ('starter','free','pro','business','enterprise')
                 )::int                                                              AS Other
             FROM public.tenants t
-            LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id;
+            JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
+            WHERE t."OnboardingCompleted" = true;
 
             -- 3. Daily new registrations — last 7 days
             SELECT
@@ -82,8 +107,8 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
             ORDER BY gs.day;
             """);
 
-        var statsRaw = await multi.ReadSingleAsync<dynamic>();
-        var plans    = await multi.ReadSingleAsync<PlanBreakdown>();
+        var statsRaw  = await multi.ReadSingleAsync<dynamic>();
+        var plans     = await multi.ReadSingleAsync<PlanBreakdown>();
         var dailyRows = await multi.ReadAsync<(DateTime Day, int Count)>();
 
         var stats = new DashboardStats(
@@ -91,7 +116,9 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
             (int)statsRaw.newthisweek,
             (int)statsRaw.activelast30days,
             (int)statsRaw.totaltenantsforpct,
-            (int)statsRaw.failedjobslast24h);
+            (int)statsRaw.failedjobslast24h,
+            (int)statsRaw.pendingonboarding,
+            (int)statsRaw.cancelledonboarding);
 
         var daily = dailyRows.Select(r => new DailyRegistration(
             r.Day.ToString("ddd"),
@@ -110,8 +137,7 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
         });
     }
 
-    // Lightweight endpoint for sidebar badge counts — avoids duplicating
-    // the heavy dashboard query just to show error/ticket counts in the nav.
+    // Lightweight endpoint for sidebar badge counts
     [HttpGet("badges")]
     public async Task<IActionResult> GetBadges()
     {
@@ -119,13 +145,66 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
 
         using var multi = await conn.QueryMultipleAsync(
             """
-            SELECT COUNT(*)::int AS Count FROM public.onboarding_tickets WHERE status = 'open';
-            SELECT 0::int AS Count;
+            SELECT COUNT(*)::int FROM public.onboarding_tickets WHERE status = 'open';
+            SELECT 0::int;
             """);
 
         var tickets = await multi.ReadSingleAsync<int>();
         var errors  = await multi.ReadSingleAsync<int>();
 
         return Ok(new { tickets, errors });
+    }
+
+    // List tenants who haven't completed onboarding yet
+    [HttpGet("onboarding-pending")]
+    public async Task<IActionResult> GetPendingOnboarding()
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var rows = await conn.QueryAsync<PendingTenantRow>(
+            """
+            SELECT
+                t.id                        AS TenantId,
+                t.name                      AS BusinessName,
+                COALESCE(u.email, '')       AS OwnerEmail,
+                t.phone                     AS Phone,
+                COALESCE(s.plan_tier, 'starter') AS PlanTier,
+                t.onboarded_by_email        AS OnboardedByEmail,
+                EXISTS (
+                    SELECT 1 FROM public.onboarding_tickets ot
+                    WHERE ot.tenant_id = t.id AND ot.status = 'open'
+                )                           AS HasOpenTicket,
+                t.created_at                AS CreatedAt
+            FROM public.tenants t
+            LEFT JOIN auth.users u ON u.id = t.owner_id
+            LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
+            WHERE t."OnboardingCompleted" = false
+            ORDER BY t.created_at DESC
+            """);
+
+        return Ok(rows);
+    }
+
+    // List tenants who cancelled onboarding
+    [HttpGet("onboarding-cancelled")]
+    public async Task<IActionResult> GetCancelledOnboarding()
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var rows = await conn.QueryAsync<CancelledTenantRow>(
+            """
+            SELECT
+                id                  AS Id,
+                business_name       AS BusinessName,
+                owner_email         AS OwnerEmail,
+                phone               AS Phone,
+                plan_tier           AS PlanTier,
+                onboarded_by_email  AS OnboardedByEmail,
+                cancelled_at        AS CancelledAt
+            FROM public.onboarding_cancellations
+            ORDER BY cancelled_at DESC
+            """);
+
+        return Ok(rows);
     }
 }

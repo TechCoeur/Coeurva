@@ -103,8 +103,27 @@ public class OnboardingActionsController(
             }
         }
 
-        // Delete tenant record — cascades to onboarding_tokens, onboarding_tickets, tenant_users, user_roles
+        // Log the cancellation before deleting (tenant record is hard-deleted, so this is the audit trail)
         using var conn = dapperContext.CreateConnection();
+        await conn.ExecuteAsync(
+            """
+            INSERT INTO public.onboarding_cancellations
+                (business_name, owner_email, phone, plan_tier, onboarded_by_email, cancelled_at)
+            SELECT
+                t.name,
+                COALESCE(u.email, ''),
+                t.phone,
+                COALESCE(s.plan_tier, 'starter'),
+                t.onboarded_by_email,
+                NOW()
+            FROM public.tenants t
+            LEFT JOIN auth.users u ON u.id = t.owner_id
+            LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
+            WHERE t.id = @TenantId
+            """,
+            new { TenantId = tenant.Id });
+
+        // Delete tenant record — cascades to onboarding_tokens, onboarding_tickets, tenant_users, user_roles
         await conn.ExecuteAsync("DELETE FROM public.tenant_users WHERE tenant_id = @TenantId", new { TenantId = tenant.Id });
         await conn.ExecuteAsync("DELETE FROM public.user_roles  WHERE tenant_id = @TenantId", new { TenantId = tenant.Id });
         await conn.ExecuteAsync("DELETE FROM public.tenants     WHERE id = @TenantId",         new { TenantId = tenant.Id });

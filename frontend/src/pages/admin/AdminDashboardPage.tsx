@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 
 interface DashboardData {
@@ -8,6 +9,8 @@ interface DashboardData {
     activeLast30Days: number
     totalTenantsForPct: number
     failedJobsLast24H: number
+    pendingOnboarding: number
+    cancelledOnboarding: number
   }
   plans: {
     starter: number
@@ -69,6 +72,7 @@ function SkeletonBlock({ w, h = 14 }: { w: number; h?: number }) {
 
 export function AdminDashboardPage() {
   const { session } = useAdminAuth()
+  const navigate    = useNavigate()
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -194,6 +198,59 @@ export function AdminDashboardPage() {
             </div>
           )}
         </div>
+      </div>
+
+      {/* ── Onboarding status row ── */}
+      <div className="dash-stat-row">
+        {/* Pending Onboarding */}
+        <div
+          className={`dash-stat-card dash-stat-card--clickable${data && data.stats.pendingOnboarding > 0 ? ' dash-stat-card--warn' : ''}`}
+          onClick={() => navigate('/admin/onboarding-pending')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={e => e.key === 'Enter' && navigate('/admin/onboarding-pending')}
+        >
+          <div className="dash-stat-label">PENDING ONBOARDING</div>
+          {loading ? <SkeletonBlock w={40} h={36} /> : (
+            <div className={`dash-stat-value${data && data.stats.pendingOnboarding > 0 ? ' dash-stat-value--warn' : ' dash-stat-value--ok'}`}>
+              {data?.stats.pendingOnboarding ?? '—'}
+            </div>
+          )}
+          {!loading && data && (
+            <div className="dash-stat-sub">
+              {data.stats.pendingOnboarding === 0
+                ? 'All tenants onboarded'
+                : 'Click to view list →'}
+            </div>
+          )}
+        </div>
+
+        {/* Cancelled Onboarding */}
+        <div
+          className="dash-stat-card dash-stat-card--clickable"
+          onClick={() => navigate('/admin/onboarding-cancelled')}
+          role="button"
+          tabIndex={0}
+          onKeyDown={e => e.key === 'Enter' && navigate('/admin/onboarding-cancelled')}
+        >
+          <div className="dash-stat-label">CANCELLED ONBOARDING</div>
+          {loading ? <SkeletonBlock w={40} h={36} /> : (
+            <div className="dash-stat-value" style={{ color: '#64748B' }}>
+              {data?.stats.cancelledOnboarding ?? '—'}
+            </div>
+          )}
+          {!loading && data && (
+            <div className="dash-stat-sub">
+              {data.stats.cancelledOnboarding === 0
+                ? 'No cancellations'
+                : 'Click to view list →'}
+            </div>
+          )}
+        </div>
+
+        {/* spacer cards to keep grid alignment */}
+        <div className="dash-stat-card dash-stat-card--ghost" />
+        <div className="dash-stat-card dash-stat-card--ghost" />
       </div>
 
       {/* ── Two-column section ── */}
