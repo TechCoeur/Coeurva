@@ -50,7 +50,7 @@ export function AdminLoginPage() {
         <div className="admin-login-lockup">
           <div className="admin-login-lockup-brand">
             <img src={techcoeurMark} alt="TechCoeur" />
-            <span>TechCoeur</span>
+            <span><span style={{ color: '#7B1A1A' }}>Tech</span><span style={{ color: '#C0392B' }}>Coeur</span></span>
           </div>
           <span className="admin-login-lockup-x">×</span>
           <div className="admin-login-lockup-brand admin-login-lockup-brand--coeurva">
