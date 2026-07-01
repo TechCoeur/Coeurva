@@ -36,6 +36,30 @@ const MOCK_TENANT = {
   userCount: 4,
 }
 
+/** Shape expected by AdminDashboardPage (see DashboardData in that file). */
+const DASHBOARD_MOCK = {
+  stats: {
+    totalTenants: 42,
+    newThisWeek: 3,
+    activeLast30Days: 30,
+    totalTenantsForPct: 42,
+    failedJobsLast24H: 0,
+    pendingOnboarding: 2,
+    cancelledOnboarding: 1,
+  },
+  plans: { starter: 20, pro: 15, business: 5, enterprise: 1, other: 1 },
+  registrations: {
+    last7: 3,
+    last30: 12,
+    daily: [
+      { day: 'Mon', count: 1 },
+      { day: 'Tue', count: 0 },
+      { day: 'Wed', count: 2 },
+    ],
+  },
+  errors: { count: 0, tenantsAffected: 0, recent: [] },
+}
+
 const MOCK_PROFILE_RESPONSE = {
   profile: {
     ...MOCK_TENANT,
@@ -175,12 +199,18 @@ test.describe('Admin portal — authenticated', () => {
 
   test.describe('Dashboard', () => {
     test.beforeEach(async ({ page }) => {
+      // AdminDashboardPage indexes into `data.stats`/`data.plans` unconditionally
+      // once the fetch resolves — the outer beforeEach's catch-all `[]` mock has
+      // no `.stats`, which crashes the component. Override with a matching shape.
+      await page.route(ADMIN_API, route =>
+        route.fulfill({ status: 200, json: DASHBOARD_MOCK })
+      )
       await page.goto('/admin/dashboard')
     })
 
     test('renders the dashboard heading', async ({ page }) => {
-      await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible()
-      await expect(page.getByText(/welcome to the TechCoeur Support Portal/i)).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Platform Overview' })).toBeVisible()
+      await expect(page.getByText(/total tenants/i)).toBeVisible()
     })
   })
 
@@ -188,6 +218,11 @@ test.describe('Admin portal — authenticated', () => {
 
   test.describe('AdminLayout sidebar', () => {
     test.beforeEach(async ({ page }) => {
+      // Same reason as the Dashboard describe above: /admin/dashboard renders
+      // AdminDashboardPage, which needs a properly-shaped response.
+      await page.route(ADMIN_API, route =>
+        route.fulfill({ status: 200, json: DASHBOARD_MOCK })
+      )
       await page.goto('/admin/dashboard')
     })
 
@@ -198,8 +233,8 @@ test.describe('Admin portal — authenticated', () => {
     test('renders all nav items', async ({ page }) => {
       const nav = page.locator('.admin-nav')
       await expect(nav.getByRole('link', { name: /dashboard/i })).toBeVisible()
-      await expect(nav.getByRole('link', { name: /infrastructure/i })).toBeVisible()
       await expect(nav.getByRole('link', { name: /coeurva tenants/i })).toBeVisible()
+      await expect(nav.getByRole('link', { name: /onboarding tickets/i })).toBeVisible()
       await expect(nav.getByRole('link', { name: /error log/i })).toBeVisible()
       await expect(nav.getByRole('link', { name: /activity log/i })).toBeVisible()
       await expect(nav.getByRole('link', { name: /portal users/i })).toBeVisible()
@@ -207,7 +242,7 @@ test.describe('Admin portal — authenticated', () => {
 
     test('shows agent identity in sidebar', async ({ page }) => {
       await expect(page.locator('.admin-agent-name')).toBeVisible()
-      await expect(page.locator('.admin-role-badge')).toHaveText('Admin')
+      await expect(page.locator('.admin-role-badge')).toHaveText('Support Agent')
     })
 
     test('nav links navigate to correct routes', async ({ page }) => {
@@ -238,13 +273,12 @@ test.describe('Admin portal — authenticated', () => {
       await expect(page.locator('.admin-search-input')).toBeVisible()
     })
 
-    test('shows search hint when input is empty', async ({ page }) => {
-      await expect(page.locator('.admin-search-hint')).toBeVisible()
-      await expect(page.locator('.admin-search-hint')).toContainText(/search by business name/i)
-    })
-
-    test('search table is not visible before typing', async ({ page }) => {
-      await expect(page.locator('.admin-table-wrap')).not.toBeVisible()
+    test('auto-loads and shows the tenant table on mount, before any typing', async ({ page }) => {
+      // The component eagerly fetches all tenants on mount rather than waiting
+      // for input, so the table area is visible immediately (empty-state text
+      // once the mocked, empty catch-all response resolves).
+      await expect(page.locator('.admin-table-wrap')).toBeVisible()
+      await expect(page.locator('.admin-table-empty')).toContainText(/no tenants on the platform yet/i)
     })
 
     test('shows skeleton rows while fetching', async ({ page }) => {
@@ -302,10 +336,18 @@ test.describe('Admin portal — authenticated', () => {
     })
 
     test('clear button resets the search input', async ({ page }) => {
+      await page.route(ADMIN_API, route =>
+        route.fulfill({ status: 200, json: [MOCK_TENANT] })
+      )
       await page.locator('.admin-search-input').fill('Acme')
+      await expect(page.locator('.admin-table-row--clickable').first()).toBeVisible()
+
+      await page.route(ADMIN_API, route =>
+        route.fulfill({ status: 200, json: [] })
+      )
       await page.locator('.admin-search-clear').click()
       await expect(page.locator('.admin-search-input')).toHaveValue('')
-      await expect(page.locator('.admin-search-hint')).toBeVisible()
+      await expect(page.locator('.admin-table-empty')).toContainText(/no tenants on the platform yet/i)
     })
 
     test('table header columns are correct', async ({ page }) => {
@@ -398,6 +440,11 @@ test.describe('Admin portal — authenticated', () => {
 
     for (const route of stubs) {
       test(`${route} loads inside admin shell without JS error`, async ({ page }) => {
+        // All 4 of these stub routes render AdminDashboardPage, which needs a
+        // properly-shaped response (see the Dashboard describe above).
+        await page.route(ADMIN_API, r =>
+          r.fulfill({ status: 200, json: DASHBOARD_MOCK })
+        )
         const errors: string[] = []
         page.on('pageerror', err => errors.push(err.message))
         await page.goto(route)

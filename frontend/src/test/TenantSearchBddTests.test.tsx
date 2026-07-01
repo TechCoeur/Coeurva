@@ -269,8 +269,8 @@ describe('Scenario 3 — Searching by tenant ID', () => {
     })
 
     await waitFor(() => {
-      // Truncated to first 8 chars + ellipsis
-      expect(screen.getByText('a1b2c3d4…')).toBeInTheDocument()
+      // Truncated to last 8 chars with a leading ellipsis
+      expect(screen.getByText('…34567890')).toBeInTheDocument()
     })
   })
 })
@@ -329,16 +329,16 @@ describe('Scenario 4 — No results found', () => {
     })
   })
 
-  it('shows the idle hint before any search is typed', () => {
+  it('shows a loading skeleton immediately on mount, since the full tenant list auto-loads', () => {
+    // The component eagerly fetches all tenants on mount rather than waiting
+    // for the admin to type — `loading` starts true, so a skeleton (not an
+    // idle hint) is what's visible before that first fetch resolves.
     renderSearch()
 
-    // No fetch has been triggered — the hint text should be visible
-    expect(
-      screen.getByText(/search by business name, owner email address/i),
-    ).toBeInTheDocument()
+    expect(document.querySelectorAll('.admin-skeleton').length).toBeGreaterThan(0)
   })
 
-  it('hides the hint and shows the empty state once a search returns no results', async () => {
+  it('shows the empty state once a search returns no results', async () => {
     const user = userEvent.setup({ delay: null })
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(JSON.stringify([]), {
@@ -349,11 +349,6 @@ describe('Scenario 4 — No results found', () => {
 
     renderSearch()
 
-    // Initially the hint is shown
-    expect(
-      screen.getByText(/search by business name, owner email address/i),
-    ).toBeInTheDocument()
-
     await act(async () => {
       await user.type(
         screen.getByPlaceholderText(/search by business name/i),
@@ -362,7 +357,6 @@ describe('Scenario 4 — No results found', () => {
     })
 
     await waitFor(() => {
-      // Hint is gone; empty-state message has replaced it
       expect(screen.queryByText(/paste a tenant uuid/i)).not.toBeInTheDocument()
       expect(screen.getByText(/no tenants found/i)).toBeInTheDocument()
     })
