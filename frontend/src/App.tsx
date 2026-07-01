@@ -16,6 +16,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { InvoiceList } from './pages/invoices/InvoiceList'
 import { NewInvoice } from './pages/invoices/NewInvoice'
+import { RecurringSchedules } from './pages/invoices/RecurringSchedules'
 import { PayInvoicePage } from './pages/PayInvoicePage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
@@ -100,6 +101,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/invoices" element={<InvoiceList />} />
           <Route path="/invoices/new" element={<NewInvoice />} />
+          <Route path="/invoices/recurring" element={<RecurringSchedules />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />

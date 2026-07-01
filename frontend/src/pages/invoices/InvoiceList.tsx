@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { AppShell } from '../../components/layout/AppShell'
@@ -6,6 +6,7 @@ import { apiClient } from '../../services/apiClient'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { usePermissions } from '../../hooks/usePermissions'
+import { SetRecurringModal } from '../../components/invoices/SetRecurringModal'
 
 export interface InvoiceListItem {
   id: string
@@ -43,6 +44,7 @@ export function InvoiceList() {
   const { can } = usePermissions()
   const { tenantId } = useAuth()
   const queryClient = useQueryClient()
+  const [recurringTarget, setRecurringTarget] = useState<InvoiceListItem | null>(null)
 
   const { data: invoices, isLoading } = useQuery({
     queryKey: INVOICES_QUERY_KEY,
@@ -92,12 +94,15 @@ export function InvoiceList() {
           <div className="page-title">Invoices</div>
           <div className="page-subtitle">{invoices?.length ?? 0} total</div>
         </div>
-        {can('create:invoice') && (
-          <Link to="/invoices/new" className="btn btn-primary btn-sm">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            New invoice
-          </Link>
-        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Link to="/invoices/recurring" className="btn btn-ghost btn-sm">Recurring invoices</Link>
+          {can('create:invoice') && (
+            <Link to="/invoices/new" className="btn btn-primary btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              New invoice
+            </Link>
+          )}
+        </div>
       </div>
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
@@ -111,14 +116,15 @@ export function InvoiceList() {
                 <th>Due date</th>
                 <th className="col-right">Amount</th>
                 <th className="col-center">Status</th>
+                <th className="col-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {isLoading && (
-                <tr><td colSpan={6}>Loading…</td></tr>
+                <tr><td colSpan={7}>Loading…</td></tr>
               )}
               {!isLoading && invoices?.length === 0 && (
-                <tr><td colSpan={6}>No invoices yet.</td></tr>
+                <tr><td colSpan={7}>No invoices yet.</td></tr>
               )}
               {invoices?.map((inv) => (
                 <tr key={inv.id}>
@@ -130,12 +136,28 @@ export function InvoiceList() {
                     <span className="amount-primary">{inv.currency} {inv.amount.toFixed(2)}</span>
                   </td>
                   <td className="col-center"><StatusBadge status={inv.status} /></td>
+                  <td className="col-right">
+                    {can('create:invoice') && (
+                      <button className="btn btn-ghost btn-sm" onClick={() => setRecurringTarget(inv)}>
+                        Set as recurring
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+
+      {recurringTarget && (
+        <SetRecurringModal
+          invoiceId={recurringTarget.id}
+          invoiceNumber={recurringTarget.invoiceNumber}
+          onClose={() => setRecurringTarget(null)}
+          onCreated={() => queryClient.invalidateQueries({ queryKey: ['recurring-schedules'] })}
+        />
+      )}
     </AppShell>
   )
 }
