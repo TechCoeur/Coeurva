@@ -116,6 +116,10 @@ builder.Services.AddScoped<IChartOfAccountsSeeder, ChartOfAccountsSeeder>();
 // Storage service — uses HttpClient to call Supabase Storage
 builder.Services.AddHttpClient<IStorageService, StorageService>();
 
+// PDF service — QuestPDF Community license (free for small businesses); fetches logo via HttpClient
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+builder.Services.AddHttpClient<IPdfService, PdfService>();
+
 // Email service — provider selected by EMAIL_PROVIDER env var:
 //   "resend"      — Resend REST API via HttpClient (default)
 //   "gmail"       — Gmail SMTP with App Password

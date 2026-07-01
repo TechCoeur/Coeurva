@@ -28,7 +28,11 @@ public class GmailSmtpEmailService(
         if (message.ReplyTo is not null)
             mime.ReplyTo.Add(MailboxAddress.Parse(message.ReplyTo));
 
-        mime.Body = new BodyBuilder { HtmlBody = message.HtmlBody }.ToMessageBody();
+        var bodyBuilder = new BodyBuilder { HtmlBody = message.HtmlBody };
+        foreach (var attachment in message.Attachments ?? [])
+            bodyBuilder.Attachments.Add(attachment.FileName, attachment.Content, ContentType.Parse(attachment.ContentType));
+
+        mime.Body = bodyBuilder.ToMessageBody();
 
         using var client = new SmtpClient();
         await client.ConnectAsync("smtp.gmail.com", 465, SecureSocketOptions.SslOnConnect, ct);

@@ -20,6 +20,8 @@ public class InvoicesController(
     ITenantContext tenantContext,
     IEmailService emailService,
     IAutoJournalService autoJournalService,
+    IPdfService pdfService,
+    IConfiguration configuration,
     Infrastructure.DapperContext dapperContext) : ControllerBase
 {
     [HttpGet]
@@ -137,6 +139,7 @@ public class InvoicesController(
     [Authorize(Policy = Policies.AccountantOrAbove)]
     public async Task<IActionResult> Send(
         Guid id,
+        [FromBody] SendInvoiceRequest? request,
         CancellationToken cancellationToken = default)
     {
         if (tenantContext.TenantId is not { } tenantId)
@@ -150,13 +153,58 @@ public class InvoicesController(
         var invoice = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
         if (invoice is null) return NotFound();
 
+        using var lookupConnection = dapperContext.CreateConnection();
+        var contactEmail = await lookupConnection.ExecuteScalarAsync<string?>(
+            """
+            SELECT c.email
+            FROM contacts c
+            INNER JOIN invoices i ON i.client_id = c.id
+            WHERE i.id = @InvoiceId
+              AND i.tenant_id = @TenantId
+              AND c.is_deleted = false
+            """,
+            new { InvoiceId = id, TenantId = tenantId });
+
+        if (string.IsNullOrWhiteSpace(contactEmail))
+            return UnprocessableEntity(new { error = "No email address on file for this invoice's client." });
+
+        var pdfBytes = await pdfService.GenerateInvoicePdfAsync(id, tenantId, cancellationToken);
+
+        var businessName = tenantContext.Tenant?.Name ?? "Coeurva";
+        var frontendUrl = configuration["FRONTEND_URL"]?.TrimEnd('/') ?? "https://app.coeurva.com";
+        var payUrl = $"{frontendUrl}/pay/{id}";
+
+        var personalMessageHtml = string.IsNullOrWhiteSpace(request?.Message)
+            ? ""
+            : $"<p>{System.Net.WebUtility.HtmlEncode(request.Message)}</p>";
+
+        var html = $"""
+            <div style="font-family: sans-serif; max-width: 560px; margin: 0 auto;">
+                <h2>Invoice {invoice.InvoiceNumber}</h2>
+                <p>{businessName} has sent you an invoice for <strong>{invoice.Currency} {invoice.Amount:N2}</strong>.</p>
+                {personalMessageHtml}
+                <p>Due date: {(invoice.DueDate is { } due ? due.ToString("MMM d, yyyy") : "On receipt")}</p>
+                <p style="margin: 24px 0;">
+                    <a href="{payUrl}" style="background:#111827;color:#ffffff;padding:12px 24px;border-radius:6px;text-decoration:none;font-weight:600;">View &amp; Pay</a>
+                </p>
+                <p>A copy of the invoice is attached as a PDF.</p>
+            </div>
+            """;
+
+        await emailService.SendAsync(new EmailMessage(
+            To:      contactEmail,
+            Subject: $"Invoice {invoice.InvoiceNumber} from {businessName}",
+            HtmlBody: html,
+            Attachments: [new EmailAttachment($"{invoice.InvoiceNumber}.pdf", pdfBytes, "application/pdf")]
+        ), cancellationToken);
+
         using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
         await conn.OpenAsync(cancellationToken);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken) as NpgsqlTransaction
             ?? throw new InvalidOperationException("Failed to begin transaction.");
 
         await conn.ExecuteAsync(
-            "UPDATE invoices SET status = 'sent', updated_at = NOW() WHERE id = @Id AND tenant_id = @TenantId",
+            "UPDATE invoices SET status = 'sent', sent_at = NOW(), updated_at = NOW() WHERE id = @Id AND tenant_id = @TenantId",
             new { Id = id, TenantId = tenantId }, tx);
 
         await autoJournalService.GenerateInvoiceJournalAsync(id, userId, tx);
@@ -169,7 +217,7 @@ public class InvoicesController(
             EntityId:   id
         ), cancellationToken);
 
-        return NoContent();
+        return Ok(new { sent = true });
     }
 
     [HttpPost("{id:guid}/send-reminder")]

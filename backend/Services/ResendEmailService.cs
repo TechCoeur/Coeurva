@@ -25,13 +25,20 @@ public class ResendEmailService(
             ? $"{message.FromName ?? "Coeurva"} <{message.FromEmail}>"
             : defaultFrom;
 
+        var attachments = message.Attachments?.Select(a => new
+        {
+            filename = a.FileName,
+            content  = Convert.ToBase64String(a.Content)
+        }).ToArray();
+
         var payload = new
         {
             from    = from,
             to      = new[] { message.To },
             subject = message.Subject,
             html    = message.HtmlBody,
-            reply_to = message.ReplyTo
+            reply_to = message.ReplyTo,
+            attachments
         };
 
         var json    = JsonSerializer.Serialize(payload, JsonOptions);

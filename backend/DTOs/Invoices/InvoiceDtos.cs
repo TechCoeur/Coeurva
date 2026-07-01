@@ -26,6 +26,8 @@ public record UpdateInvoiceRequest(
 
 public record InvoiceLineItemResponse(Guid Id, string Description, decimal Quantity, decimal UnitPrice, decimal Amount);
 
+public record SendInvoiceRequest(string? Message);
+
 public record InvoiceResponse(
     Guid Id,
     string InvoiceNumber,
