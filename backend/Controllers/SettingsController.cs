@@ -13,6 +13,7 @@ namespace Coeurva.Api.Controllers;
 [Authorize]
 public class SettingsController(
     IValidator<UpdateProfileRequest> profileValidator,
+    IValidator<UpdateInvoicePrefixRequest> invoicePrefixValidator,
     ITenantContext tenantContext,
     IStorageService storageService,
     ISettingsRepository settingsRepository) : ControllerBase
@@ -93,5 +94,38 @@ public class SettingsController(
         {
             return StatusCode(502, new { error = ex.Message });
         }
+    }
+
+    // GET /api/settings/invoice-prefix
+    [HttpGet("invoice-prefix")]
+    [Authorize(Policy = Policies.ViewerOrAbove)]
+    public async Task<IActionResult> GetInvoicePrefix()
+    {
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var prefix = await settingsRepository.GetInvoicePrefixAsync(tenant.Id);
+        return Ok(new InvoicePrefixResponse(prefix));
+    }
+
+    // PATCH /api/settings/invoice-prefix
+    [HttpPatch("invoice-prefix")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> UpdateInvoicePrefix([FromBody] UpdateInvoicePrefixRequest request)
+    {
+        var validation = await invoicePrefixValidator.ValidateAsync(request);
+        if (!validation.IsValid)
+        {
+            var errors = validation.Errors
+                .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
+                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+            return UnprocessableEntity(new { errors });
+        }
+
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        await settingsRepository.UpdateInvoicePrefixAsync(tenant.Id, request.Prefix);
+        return NoContent();
     }
 }

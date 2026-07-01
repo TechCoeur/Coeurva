@@ -9,6 +9,8 @@ public interface ISettingsRepository
     Task<ProfileResponse?> GetProfileAsync(Guid tenantId);
     Task UpdateProfileAsync(Guid tenantId, UpdateProfileRequest request);
     Task UpdateLogoUrlAsync(Guid tenantId, string logoUrl);
+    Task<string> GetInvoicePrefixAsync(Guid tenantId);
+    Task UpdateInvoicePrefixAsync(Guid tenantId, string prefix);
 }
 
 public class SettingsRepository(DapperContext dapperContext) : ISettingsRepository
@@ -69,5 +71,21 @@ public class SettingsRepository(DapperContext dapperContext) : ISettingsReposito
         await conn.ExecuteAsync(
             "UPDATE public.tenants SET logo_url = @LogoUrl, updated_at = NOW() WHERE id = @Id",
             new { LogoUrl = logoUrl, Id = tenantId });
+    }
+
+    public async Task<string> GetInvoicePrefixAsync(Guid tenantId)
+    {
+        using var conn = dapperContext.CreateConnection();
+        return await conn.ExecuteScalarAsync<string>(
+            "SELECT invoice_prefix FROM public.tenants WHERE id = @Id",
+            new { Id = tenantId });
+    }
+
+    public async Task UpdateInvoicePrefixAsync(Guid tenantId, string prefix)
+    {
+        using var conn = dapperContext.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE public.tenants SET invoice_prefix = @Prefix, updated_at = NOW() WHERE id = @Id",
+            new { Prefix = prefix, Id = tenantId });
     }
 }
