@@ -4,6 +4,7 @@ using Coeurva.Api.Authorization;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Controllers;
 using Coeurva.Api.Data;
+using Coeurva.Api.DTOs.Invoices;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
@@ -42,6 +43,20 @@ public class AuditTrailBddTests
     private static readonly Guid FixedTenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid FixedUserId   = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
+    // InvoicesController.Create looks up the client's name via DapperContext, so
+    // Create()-exercising tests need a real connection string and are skipped
+    // (like the rest of this project's DB-backed tests) when one isn't set.
+    private static readonly string? ConnectionString =
+        Environment.GetEnvironmentVariable("TEST_DATABASE_URL");
+
+    private static DapperContext BuildDapperContext()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["DATABASE_URL"] = ConnectionString })
+            .Build();
+        return new DapperContext(config);
+    }
+
     /// <summary>Captures every AuditEntry passed to LogAsync without touching a database.</summary>
     private sealed class CapturingAuditService : IAuditService
     {
@@ -64,7 +79,7 @@ public class AuditTrailBddTests
     /// <summary>Stub repository whose InsertAsync echoes the invoice back with a stable ID.</summary>
     private sealed class StubInvoiceRepository : IInvoiceRepository
     {
-        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        public Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
         {
             if (invoice.Id == Guid.Empty) invoice.Id = Guid.NewGuid();
             return Task.FromResult(invoice);
@@ -73,11 +88,14 @@ public class AuditTrailBddTests
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
             => Task.FromResult<Invoice?>(null);
 
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
+
         public Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<Invoice>());
 
-        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
@@ -105,7 +123,7 @@ public class AuditTrailBddTests
             new StubTenantContext(),
             null!,
             null!,
-            null!);
+            BuildDapperContext());
 
         var claims = new[]
         {
@@ -121,6 +139,11 @@ public class AuditTrailBddTests
 
         return controller;
     }
+
+    /// <summary>Builds a single-line CreateInvoiceRequest whose line total equals <paramref name="amount"/>.</summary>
+    private static CreateInvoiceRequest MakeCreateRequest(decimal amount) => new(
+        Guid.NewGuid(), "PHP", 0m, 0m, null, null,
+        [new CreateInvoiceLineRequest("Test line", 1, amount)]);
 
     /// <summary>Builds an EF in-memory AppDbContext + AuditService for GetAsync tests.</summary>
     private static (AppDbContext db, IAuditService svc) BuildServiceForGetAsync(string dbName)
@@ -154,16 +177,18 @@ public class AuditTrailBddTests
 
     // ── Scenario 1: Create action is logged ───────────────────────────────────
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_InvoiceCreate_LogsInvoiceCreatedAction()
     {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
         // Given: a controller wired to a capturing audit service
         var auditSvc   = new CapturingAuditService();
         var controller = BuildInvoicesController(auditSvc);
 
         // When: a new invoice is created
         await controller.Create(
-            new CreateInvoiceRequest("INV-001", 5000.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(5000.00m));
 
         // Then: exactly one audit entry was logged
         var entry = Assert.Single(auditSvc.Logged);
@@ -172,15 +197,17 @@ public class AuditTrailBddTests
         Assert.Equal("invoice.created", entry.Action);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_InvoiceCreate_LogsCorrectEntityType()
     {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
         // Given / When
         var auditSvc   = new CapturingAuditService();
         var controller = BuildInvoicesController(auditSvc);
 
         await controller.Create(
-            new CreateInvoiceRequest("INV-002", 1200.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(1200.00m));
 
         var entry = Assert.Single(auditSvc.Logged);
 
@@ -188,9 +215,11 @@ public class AuditTrailBddTests
         Assert.Equal("Invoice", entry.EntityType);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_InvoiceCreate_EntityIdMatchesCreatedInvoice()
     {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
         // Given: a repository that produces a known invoice ID
         var knownId    = Guid.NewGuid();
         var repo       = new KnownIdInvoiceRepository(knownId);
@@ -199,7 +228,7 @@ public class AuditTrailBddTests
 
         // When
         await controller.Create(
-            new CreateInvoiceRequest("INV-003", 750.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(750.00m));
 
         var entry = Assert.Single(auditSvc.Logged);
 
@@ -207,30 +236,34 @@ public class AuditTrailBddTests
         Assert.Equal(knownId, entry.EntityId);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_InvoiceCreate_AfterSnapshotIsNotNull()
     {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
         // Then: the after-snapshot carries the created invoice's fields
         var auditSvc   = new CapturingAuditService();
         var controller = BuildInvoicesController(auditSvc);
 
         await controller.Create(
-            new CreateInvoiceRequest("INV-004", 2000.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(2000.00m));
 
         var entry = Assert.Single(auditSvc.Logged);
 
         Assert.NotNull(entry.AfterSnapshot);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_InvoiceCreate_BeforeSnapshotIsNull()
     {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
         // For a creation there is no prior state — before_snapshot must be null
         var auditSvc   = new CapturingAuditService();
         var controller = BuildInvoicesController(auditSvc);
 
         await controller.Create(
-            new CreateInvoiceRequest("INV-005", 900.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(900.00m));
 
         var entry = Assert.Single(auditSvc.Logged);
 
@@ -248,15 +281,18 @@ public class AuditTrailBddTests
         Assert.Equal(FixedTenantId, tenantCtx.TenantId);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Scenario1_AuditEntry_AfterSnapshot_ContainsInvoiceNumber()
     {
-        // Given: an invoice is created with a known invoice number
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
+        // Given: an invoice is created via a repository that assigns a known invoice number
         var auditSvc   = new CapturingAuditService();
-        var controller = BuildInvoicesController(auditSvc);
+        var repo       = new KnownIdInvoiceRepository(Guid.NewGuid(), invoiceNumber: "INV-VERIFY");
+        var controller = BuildInvoicesController(auditSvc, repo);
 
         await controller.Create(
-            new CreateInvoiceRequest("INV-VERIFY", 3500.00m, DateTimeOffset.UtcNow));
+            MakeCreateRequest(3500.00m));
 
         var entry = Assert.Single(auditSvc.Logged);
 
@@ -431,22 +467,26 @@ public class AuditTrailBddTests
 
     // ── Helper: repository that returns a pre-set invoice ID ─────────────────
 
-    private sealed class KnownIdInvoiceRepository(Guid knownId) : IInvoiceRepository
+    private sealed class KnownIdInvoiceRepository(Guid knownId, string? invoiceNumber = null) : IInvoiceRepository
     {
-        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        public Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
         {
             invoice.Id = knownId;
+            if (invoiceNumber is not null) invoice.InvoiceNumber = invoiceNumber;
             return Task.FromResult(invoice);
         }
 
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
             => Task.FromResult<Invoice?>(null);
 
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
+
         public Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken ct = default)
             => Task.FromResult(Enumerable.Empty<Invoice>());
 
-        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;

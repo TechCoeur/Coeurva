@@ -75,7 +75,7 @@ public class SoftDeleteEnforcementBddTests
 
         public void Seed(Invoice invoice) => _store.Add(invoice);
 
-        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken cancellationToken = default)
+        public Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default)
         {
             _store.Add(invoice);
             return Task.FromResult(invoice);
@@ -93,8 +93,11 @@ public class SoftDeleteEnforcementBddTests
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
             => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
 
-        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
+
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)
         {

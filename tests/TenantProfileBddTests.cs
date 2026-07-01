@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
@@ -68,9 +69,33 @@ public class TenantProfileBddTests : IClassFixture<WebApplicationFactory<Program
         return new DapperContext(config);
     }
 
+    private sealed class NullTenantContext : Coeurva.Api.Services.ITenantContext
+    {
+        public Coeurva.Api.Entities.Tenant? Tenant => null;
+        public Guid? TenantId => null;
+        public bool HasTenant => false;
+        public Guid? ActiveSubAccountId => null;
+        public void SetTenant(Coeurva.Api.Entities.Tenant tenant) { }
+        public void SetSubAccountId(Guid? subAccountId) { }
+    }
+
+    private static Coeurva.Api.Data.AppDbContext BuildStubAppDbContext()
+    {
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<Coeurva.Api.Data.AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .Options;
+        return new Coeurva.Api.Data.AppDbContext(options, new NullTenantContext());
+    }
+
     private static AdminTenantsController BuildController()
     {
-        var controller = new AdminTenantsController(BuildStubDapperContext());
+        var controller = new AdminTenantsController(
+            BuildStubDapperContext(),
+            BuildStubAppDbContext(),
+            new ConfigurationBuilder().Build(),
+            null!,
+            new HttpClient(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminTenantsController>.Instance);
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext

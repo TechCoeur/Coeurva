@@ -128,6 +128,7 @@ public class BusinessProfileBddTests
     {
         var controller = new SettingsController(
             validator ?? new UpdateProfileRequestValidator(),
+            new UpdateInvoicePrefixRequestValidator(),
             new StubTenantContext(),
             storage  ?? new CapturingStorageService(),
             repo     ?? new CapturingSettingsRepository());

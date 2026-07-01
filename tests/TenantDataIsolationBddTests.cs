@@ -64,7 +64,7 @@ public class TenantDataIsolationBddTests
 
         public void Seed(Invoice invoice) => _store.Add(invoice);
 
-        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        public Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
         {
             if (invoice.Id == Guid.Empty) invoice.Id = Guid.NewGuid();
             _store.Add(invoice);
@@ -72,6 +72,9 @@ public class TenantDataIsolationBddTests
         }
 
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
+
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken ct = default)
             => Task.FromResult(_store.FirstOrDefault(i => i.Id == id && i.TenantId == tenantId));
 
         public Task<IEnumerable<Invoice>> GetAllAsync(
@@ -82,9 +85,10 @@ public class TenantDataIsolationBddTests
             return Task.FromResult(results);
         }
 
-        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber,
-            decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency,
+            decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes,
+            IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
@@ -100,10 +104,13 @@ public class TenantDataIsolationBddTests
 
         public void Seed(Invoice invoice) => _store.Add(invoice);
 
-        public Task<Invoice> InsertAsync(Invoice invoice, CancellationToken ct = default)
+        public Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
             => Task.FromResult(invoice);
 
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
+
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken ct = default)
             => Task.FromResult<Invoice?>(null);
 
         public Task<IEnumerable<Invoice>> GetAllAsync(
@@ -121,9 +128,10 @@ public class TenantDataIsolationBddTests
             return Task.FromResult(results);
         }
 
-        public Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber,
-            decimal amount, DateTimeOffset issuedDate, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency,
+            decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes,
+            IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
@@ -236,17 +244,19 @@ public class TenantDataIsolationBddTests
     /// <summary>Captures the tenantId passed to GetAllAsync for assertion.</summary>
     private sealed class CapturingTenantIdRepository(Action<Guid> onGetAll) : IInvoiceRepository
     {
-        public Task<Invoice> InsertAsync(Invoice i, CancellationToken ct = default)
+        public Task<Invoice> InsertAsync(Invoice i, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
             => Task.FromResult(i);
         public Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<Invoice?>(null);
+        public Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken ct = default)
             => Task.FromResult<Invoice?>(null);
         public Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken ct = default)
         {
             onGetAll(tenantId);
             return Task.FromResult(Enumerable.Empty<Invoice>());
         }
-        public Task UpdateAsync(Guid id, Guid tenantId, string n, decimal a, DateTimeOffset d, CancellationToken ct = default)
-            => Task.CompletedTask;
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            => Task.FromResult(true);
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
     }
