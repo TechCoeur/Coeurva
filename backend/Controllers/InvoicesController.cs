@@ -165,8 +165,8 @@ public class InvoicesController(
             """,
             new { InvoiceId = id, TenantId = tenantId });
 
-        if (string.IsNullOrWhiteSpace(contactEmail))
-            return UnprocessableEntity(new { error = "No email address on file for this invoice's client." });
+        if (!IsValidEmail(contactEmail))
+            return UnprocessableEntity(new { error = "Client email address is invalid or missing." });
 
         var pdfBytes = await pdfService.GenerateInvoicePdfAsync(id, tenantId, cancellationToken);
 
@@ -192,7 +192,7 @@ public class InvoicesController(
             """;
 
         await emailService.SendAsync(new EmailMessage(
-            To:      contactEmail,
+            To:      contactEmail!,
             Subject: $"Invoice {invoice.InvoiceNumber} from {businessName}",
             HtmlBody: html,
             Attachments: [new EmailAttachment($"{invoice.InvoiceNumber}.pdf", pdfBytes, "application/pdf")]
@@ -287,6 +287,20 @@ public class InvoicesController(
 
         await invoiceRepository.SoftDeleteAsync(id, tenantId, userId, cancellationToken);
         return NoContent();
+    }
+
+    private static bool IsValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return false;
+
+        try
+        {
+            return new System.Net.Mail.MailAddress(email).Address == email;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     private async Task<string?> GetClientNameAsync(Guid? clientId, Guid tenantId, CancellationToken cancellationToken)

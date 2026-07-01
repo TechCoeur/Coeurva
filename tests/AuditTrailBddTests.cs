@@ -123,6 +123,8 @@ public class AuditTrailBddTests
             new StubTenantContext(),
             null!,
             null!,
+            null!,
+            null!,
             BuildDapperContext());
 
         var claims = new[]
