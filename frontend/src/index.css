@@ -342,7 +342,9 @@ body {
 .tag-paid    { background: var(--success-bg); color: var(--success-fg); border: 0.5px solid var(--success-bd); }
 .tag-pending { background: var(--warning-bg); color: var(--warning-fg); border: 0.5px solid var(--warning-bd); }
 .tag-overdue { background: var(--danger-bg);  color: var(--danger-fg);  border: 0.5px solid var(--danger-bd); }
-.tag-draft   { background: var(--info-bg);    color: var(--info-fg);    border: 0.5px solid var(--info-bd); }
+.tag-draft   { background: #F3F1F0;           color: var(--muted);     border: 0.5px solid var(--border-dark); }
+.tag-sent    { background: var(--info-bg);    color: var(--info-fg);    border: 0.5px solid var(--info-bd); }
+.tag-viewed  { background: var(--premium-bg); color: var(--premium-fg); border: 0.5px solid var(--premium-bd); }
 .tag-pro     { background: var(--premium-bg); color: var(--premium-fg); border: 0.5px solid var(--premium-bd); }
 .tag-fx      { background: var(--fx-bg); color: var(--fx-fg); border: 0.5px solid var(--premium-bd); font-size: 9px; }
 

@@ -21,7 +21,9 @@ public class TenantMiddleware(RequestDelegate next)
             context.Request.Path.StartsWithSegments("/api/join") ||
             context.Request.Path.StartsWithSegments("/api/admin") ||
             context.Request.Path.StartsWithSegments("/admin") ||
-            context.Request.Path.StartsWithSegments("/hangfire"))
+            context.Request.Path.StartsWithSegments("/hangfire") ||
+            (context.Request.Method == HttpMethods.Patch &&
+             context.Request.Path.Value?.EndsWith("/viewed", StringComparison.OrdinalIgnoreCase) == true))
         {
             await next(context);
             return;

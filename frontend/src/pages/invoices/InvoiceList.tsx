@@ -1,0 +1,141 @@
+import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { AppShell } from '../../components/layout/AppShell'
+import { apiClient } from '../../services/apiClient'
+import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../contexts/AuthContext'
+import { usePermissions } from '../../hooks/usePermissions'
+
+export interface InvoiceListItem {
+  id: string
+  invoiceNumber: string
+  clientId: string
+  clientName: string | null
+  status: string
+  currency: string
+  amount: number
+  issuedDate: string
+  dueDate: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+const STATUS_TAG: Record<string, string> = {
+  draft: 'tag-draft',
+  sent: 'tag-sent',
+  viewed: 'tag-viewed',
+  paid: 'tag-paid',
+  overdue: 'tag-overdue',
+}
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span className={`tag ${STATUS_TAG[status] ?? 'tag-draft'}`}>
+      {status.charAt(0).toUpperCase() + status.slice(1)}
+    </span>
+  )
+}
+
+const INVOICES_QUERY_KEY = ['invoices'] as const
+
+export function InvoiceList() {
+  const { can } = usePermissions()
+  const { tenantId } = useAuth()
+  const queryClient = useQueryClient()
+
+  const { data: invoices, isLoading } = useQuery({
+    queryKey: INVOICES_QUERY_KEY,
+    queryFn: async () => {
+      const res = await apiClient.get<InvoiceListItem[]>('/invoices')
+      return res.data
+    },
+  })
+
+  useEffect(() => {
+    if (!tenantId) return
+
+    const channel = supabase
+      .channel(`invoices-tenant-${tenantId}`)
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'invoices', filter: `tenant_id=eq.${tenantId}` },
+        (payload) => {
+          const updated = payload.new as Record<string, unknown>
+          const id = updated.id as string
+
+          queryClient.setQueryData<InvoiceListItem[]>(INVOICES_QUERY_KEY, (current) => {
+            if (!current) return current
+            return current.map((invoice) =>
+              invoice.id === id
+                ? {
+                    ...invoice,
+                    status: (updated.status as string) ?? invoice.status,
+                    updatedAt: (updated.updated_at as string) ?? invoice.updatedAt,
+                  }
+                : invoice,
+            )
+          })
+        },
+      )
+      .subscribe()
+
+    return () => {
+      supabase.removeChannel(channel)
+    }
+  }, [tenantId, queryClient])
+
+  return (
+    <AppShell title="Invoices" subtitle="All invoices">
+      <div className="page-header">
+        <div>
+          <div className="page-title">Invoices</div>
+          <div className="page-subtitle">{invoices?.length ?? 0} total</div>
+        </div>
+        {can('create:invoice') && (
+          <Link to="/invoices/new" className="btn btn-primary btn-sm">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New invoice
+          </Link>
+        )}
+      </div>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Invoice #</th>
+                <th>Client</th>
+                <th>Issue date</th>
+                <th>Due date</th>
+                <th className="col-right">Amount</th>
+                <th className="col-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading && (
+                <tr><td colSpan={6}>Loading…</td></tr>
+              )}
+              {!isLoading && invoices?.length === 0 && (
+                <tr><td colSpan={6}>No invoices yet.</td></tr>
+              )}
+              {invoices?.map((inv) => (
+                <tr key={inv.id}>
+                  <td>{inv.invoiceNumber}</td>
+                  <td>{inv.clientName ?? '—'}</td>
+                  <td>{new Date(inv.issuedDate).toLocaleDateString()}</td>
+                  <td>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '—'}</td>
+                  <td className="col-right">
+                    <span className="amount-primary">{inv.currency} {inv.amount.toFixed(2)}</span>
+                  </td>
+                  <td className="col-center"><StatusBadge status={inv.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </AppShell>
+  )
+}

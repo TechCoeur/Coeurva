@@ -263,6 +263,9 @@ builder.Services.AddHangfireServer(options =>
 // Job classes resolved via DI
 builder.Services.AddScoped<DatabaseCleanupJob>();
 
+// Daily sweep that flips overdue invoices — runs at 01:00 UTC via PeriodicTimer
+builder.Services.AddHostedService<OverdueInvoiceService>();
+
 // CORS — allow frontend origins configured via env var
 var corsOrigins = builder.Configuration["CORS_ORIGINS"]?.Split(',') ?? [];
 builder.Services.AddCors(options =>

@@ -14,8 +14,9 @@ import { RegisterPage } from './pages/RegisterPage'
 import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { InvoicesPage } from './pages/InvoicesPage'
+import { InvoiceList } from './pages/invoices/InvoiceList'
 import { NewInvoice } from './pages/invoices/NewInvoice'
+import { PayInvoicePage } from './pages/PayInvoicePage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
@@ -93,10 +94,11 @@ export default function App() {
         <Route path="/join" element={<ToastProvider><JoinAcceptPage /></ToastProvider>} />
         <Route path="/onboard/cancel" element={<OnboardCancelPage />} />
         <Route path="/onboard/wrong-info" element={<OnboardWrongInfoPage />} />
+        <Route path="/pay/:id" element={<PayInvoicePage />} />
 
         <Route element={<AuthenticatedLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/invoices" element={<InvoicesPage />} />
+          <Route path="/invoices" element={<InvoiceList />} />
           <Route path="/invoices/new" element={<NewInvoice />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
