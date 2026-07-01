@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
+using Coeurva.Api.DTOs.Invoices;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
@@ -33,6 +34,19 @@ public class InvoicesController(
         return Ok(invoices);
     }
 
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var invoice = await invoiceRepository.GetByIdWithLinesAsync(id, tenantId, cancellationToken);
+        if (invoice is null) return NotFound();
+
+        var clientName = await GetClientNameAsync(invoice.ClientId, tenantId, cancellationToken);
+        return Ok(MapToResponse(invoice, clientName));
+    }
+
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
     public async Task<IActionResult> Create(
@@ -42,15 +56,31 @@ public class InvoicesController(
         if (tenantContext.TenantId is not { } tenantId)
             return Unauthorized();
 
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? User.FindFirstValue("sub");
+        Guid? userId = Guid.TryParse(sub, out var parsedUserId) ? parsedUserId : null;
+
         var invoice = new Invoice
         {
-            TenantId      = tenantId,
-            InvoiceNumber = request.InvoiceNumber,
-            Amount        = request.Amount,
-            IssuedDate    = request.IssuedDate
+            TenantId   = tenantId,
+            ClientId   = request.ClientId,
+            Currency   = request.Currency,
+            TaxRate    = request.TaxRate,
+            DiscountAmount = request.DiscountAmount,
+            DueDate    = request.DueDate,
+            Notes      = request.Notes,
+            IssuedDate = DateTimeOffset.UtcNow,
+            CreatedBy  = userId
         };
 
-        var created = await invoiceRepository.InsertAsync(invoice, cancellationToken);
+        var lines = request.Lines.Select(l => new InvoiceLineItem
+        {
+            Description = l.Description,
+            Quantity = l.Quantity,
+            UnitPrice = l.UnitPrice
+        }).ToList();
+
+        var created = await invoiceRepository.InsertAsync(invoice, lines, cancellationToken);
 
         await auditService.LogAsync(new AuditEntry(
             Action:         "invoice.created",
@@ -59,7 +89,8 @@ public class InvoicesController(
             AfterSnapshot:  new { created.InvoiceNumber, created.Amount, created.IssuedDate }
         ), cancellationToken);
 
-        return CreatedAtAction(nameof(GetAll), new { }, created);
+        var clientName = await GetClientNameAsync(created.ClientId, tenantId, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, MapToResponse(created, clientName));
     }
 
     [HttpPatch("{id:guid}")]
@@ -77,14 +108,26 @@ public class InvoicesController(
 
         var before = new { existing.InvoiceNumber, existing.Amount, existing.IssuedDate };
 
-        await invoiceRepository.UpdateAsync(id, tenantId, request.InvoiceNumber, request.Amount, request.IssuedDate, cancellationToken);
+        var lines = request.Lines.Select(l => new InvoiceLineItem
+        {
+            Description = l.Description,
+            Quantity = l.Quantity,
+            UnitPrice = l.UnitPrice
+        }).ToList();
+
+        var success = await invoiceRepository.UpdateAsync(
+            id, tenantId, request.ClientId, request.Currency, request.TaxRate, request.DiscountAmount,
+            request.DueDate, request.Notes, lines, cancellationToken);
+
+        if (!success)
+            return UnprocessableEntity(new { error = "Only draft invoices can be edited." });
 
         await auditService.LogAsync(new AuditEntry(
             Action:         "invoice.updated",
             EntityType:     "Invoice",
             EntityId:       id,
             BeforeSnapshot: before,
-            AfterSnapshot:  new { request.InvoiceNumber, request.Amount, request.IssuedDate }
+            AfterSnapshot:  new { request.ClientId, request.Currency, request.TaxRate, request.DiscountAmount, request.DueDate, request.Notes }
         ), cancellationToken);
 
         return NoContent();
@@ -197,7 +240,38 @@ public class InvoicesController(
         await invoiceRepository.SoftDeleteAsync(id, tenantId, userId, cancellationToken);
         return NoContent();
     }
-}
 
-public record CreateInvoiceRequest(string InvoiceNumber, decimal Amount, DateTimeOffset IssuedDate);
-public record UpdateInvoiceRequest(string InvoiceNumber, decimal Amount, DateTimeOffset IssuedDate);
+    private async Task<string?> GetClientNameAsync(Guid? clientId, Guid tenantId, CancellationToken cancellationToken)
+    {
+        if (clientId is not { } id) return null;
+
+        using var connection = dapperContext.CreateConnection();
+        var contact = await connection.QuerySingleOrDefaultAsync(
+            new CommandDefinition(
+                "SELECT first_name, last_name FROM contacts WHERE id = @Id AND tenant_id = @TenantId",
+                new { Id = id, TenantId = tenantId },
+                cancellationToken: cancellationToken));
+
+        if (contact is null) return null;
+        return $"{contact.first_name} {contact.last_name}".Trim();
+    }
+
+    private static InvoiceResponse MapToResponse(Invoice invoice, string? clientName = null) => new(
+        invoice.Id,
+        invoice.InvoiceNumber,
+        invoice.ClientId ?? Guid.Empty,
+        clientName,
+        invoice.Status,
+        invoice.Currency,
+        invoice.Subtotal,
+        invoice.TaxRate,
+        invoice.TaxAmount,
+        invoice.DiscountAmount,
+        invoice.Amount,
+        invoice.IssuedDate,
+        invoice.DueDate,
+        invoice.Notes,
+        invoice.LineItems.Select(l => new InvoiceLineItemResponse(l.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount)).ToList(),
+        invoice.CreatedAt,
+        invoice.UpdatedAt);
+}

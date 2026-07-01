@@ -17,5 +17,7 @@ public class Invoice : SoftDeletableEntity
     public decimal TaxRate { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal FxRate { get; set; } = 1m;
+    public string? Notes { get; set; }
+    public Guid? CreatedBy { get; set; }
     public IReadOnlyList<InvoiceLineItem> LineItems { get; set; } = [];
 }

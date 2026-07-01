@@ -2,36 +2,56 @@ using Coeurva.Api.Entities;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
 using Dapper;
+using Npgsql;
 
 namespace Coeurva.Api.Repositories;
 
 public interface IInvoiceRepository
 {
-    Task<Invoice> InsertAsync(Invoice invoice, CancellationToken cancellationToken = default);
+    Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default);
     Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
+    Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
-    Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default);
+    Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
-public class InvoiceRepository(DapperContext dapperContext, IChainHashService chainHashService, ITenantContext tenantContext) : IInvoiceRepository
+public class InvoiceRepository(
+    DapperContext dapperContext,
+    IChainHashService chainHashService,
+    ITenantContext tenantContext,
+    IInvoiceNumberService invoiceNumberService) : IInvoiceRepository
 {
-    public async Task<Invoice> InsertAsync(Invoice invoice, CancellationToken cancellationToken = default)
+    public async Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default)
     {
-        using var connection = dapperContext.CreateConnection();
-        connection.Open();
-        using var transaction = connection.BeginTransaction();
+        using var connection = (NpgsqlConnection)dapperContext.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var subtotal = lines.Sum(l => l.Quantity * l.UnitPrice);
+        var taxAmount = Math.Round((subtotal - invoice.DiscountAmount) * invoice.TaxRate, 2);
+
+        invoice.Subtotal = subtotal;
+        invoice.TaxAmount = taxAmount;
+        invoice.Amount = subtotal - invoice.DiscountAmount + taxAmount;
+        invoice.OutstandingBalance = invoice.Amount;
+        invoice.Status = "draft";
+        invoice.SubAccountId = tenantContext.ActiveSubAccountId;
+
+        invoice.InvoiceNumber = await invoiceNumberService.GenerateAsync(invoice.TenantId, connection, transaction, cancellationToken);
 
         var previousHash = await connection.ExecuteScalarAsync<string?>(
-            """
-            SELECT chain_hash
-            FROM invoices
-            WHERE tenant_id = @TenantId AND is_deleted = false
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1
-            """,
-            new { invoice.TenantId },
-            transaction);
+            new CommandDefinition(
+                """
+                SELECT chain_hash
+                FROM invoices
+                WHERE tenant_id = @TenantId AND is_deleted = false
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                """,
+                new { invoice.TenantId },
+                transaction,
+                cancellationToken: cancellationToken));
 
         var chainHash = chainHashService.ComputeHash(
             invoice.Id.ToString(),
@@ -41,28 +61,89 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
             previousHash ?? ChainHashService.Genesis);
 
         invoice.ChainHash = chainHash;
-        invoice.SubAccountId = tenantContext.ActiveSubAccountId;
+
+        var now = DateTimeOffset.UtcNow;
 
         await connection.ExecuteAsync(
-            """
-            INSERT INTO invoices (id, tenant_id, sub_account_id, invoice_number, amount, issued_date, chain_hash, is_deleted, created_at, updated_at)
-            VALUES (@Id, @TenantId, @SubAccountId, @InvoiceNumber, @Amount, @IssuedDate, @ChainHash, false, @CreatedAt, @UpdatedAt)
-            """,
-            new
-            {
-                invoice.Id,
-                invoice.TenantId,
-                invoice.SubAccountId,
-                invoice.InvoiceNumber,
-                invoice.Amount,
-                invoice.IssuedDate,
-                invoice.ChainHash,
-                CreatedAt = invoice.CreatedAt == default ? DateTime.UtcNow : invoice.CreatedAt,
-                UpdatedAt = DateTime.UtcNow
-            },
-            transaction);
+            new CommandDefinition(
+                """
+                INSERT INTO invoices (
+                    id, tenant_id, sub_account_id, invoice_number, amount, outstanding_balance, status, currency,
+                    issued_date, due_date, chain_hash, client_id, subtotal, discount_amount, tax_rate, tax_amount,
+                    notes, created_by, is_deleted, created_at, updated_at)
+                VALUES (
+                    @Id, @TenantId, @SubAccountId, @InvoiceNumber, @Amount, @OutstandingBalance, @Status, @Currency,
+                    @IssuedDate, @DueDate, @ChainHash, @ClientId, @Subtotal, @DiscountAmount, @TaxRate, @TaxAmount,
+                    @Notes, @CreatedBy, false, @CreatedAt, @UpdatedAt)
+                """,
+                new
+                {
+                    invoice.Id,
+                    invoice.TenantId,
+                    invoice.SubAccountId,
+                    invoice.InvoiceNumber,
+                    invoice.Amount,
+                    invoice.OutstandingBalance,
+                    invoice.Status,
+                    invoice.Currency,
+                    invoice.IssuedDate,
+                    invoice.DueDate,
+                    invoice.ChainHash,
+                    invoice.ClientId,
+                    invoice.Subtotal,
+                    invoice.DiscountAmount,
+                    invoice.TaxRate,
+                    invoice.TaxAmount,
+                    invoice.Notes,
+                    invoice.CreatedBy,
+                    CreatedAt = invoice.CreatedAt == default ? now : invoice.CreatedAt,
+                    UpdatedAt = now
+                },
+                transaction,
+                cancellationToken: cancellationToken));
 
-        transaction.Commit();
+        var lineEntities = new List<InvoiceLineItem>();
+        foreach (var line in lines)
+        {
+            var amount = line.Quantity * line.UnitPrice;
+            var entity = new InvoiceLineItem
+            {
+                Id = line.Id == default ? Guid.NewGuid() : line.Id,
+                InvoiceId = invoice.Id,
+                TenantId = invoice.TenantId,
+                Description = line.Description,
+                Quantity = line.Quantity,
+                UnitPrice = line.UnitPrice,
+                Amount = amount,
+                AccountCode = line.AccountCode
+            };
+            lineEntities.Add(entity);
+
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    """
+                    INSERT INTO invoice_line_items (id, invoice_id, tenant_id, description, quantity, unit_price, amount, created_at, updated_at)
+                    VALUES (@Id, @InvoiceId, @TenantId, @Description, @Quantity, @UnitPrice, @Amount, @CreatedAt, @UpdatedAt)
+                    """,
+                    new
+                    {
+                        entity.Id,
+                        entity.InvoiceId,
+                        entity.TenantId,
+                        entity.Description,
+                        entity.Quantity,
+                        entity.UnitPrice,
+                        entity.Amount,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+
+        invoice.LineItems = lineEntities;
         return invoice;
     }
 
@@ -72,6 +153,29 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
         return await connection.QuerySingleOrDefaultAsync<Invoice>(
             "SELECT * FROM invoices WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false",
             new { Id = id, TenantId = tenantId });
+    }
+
+    public async Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var invoice = await connection.QuerySingleOrDefaultAsync<Invoice>(
+            new CommandDefinition(
+                "SELECT * FROM invoices WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false",
+                new { Id = id, TenantId = tenantId },
+                cancellationToken: cancellationToken));
+
+        if (invoice is null)
+            return null;
+
+        var lines = await connection.QueryAsync<InvoiceLineItem>(
+            new CommandDefinition(
+                "SELECT * FROM invoice_line_items WHERE invoice_id = @Id AND tenant_id = @TenantId ORDER BY created_at",
+                new { Id = id, TenantId = tenantId },
+                cancellationToken: cancellationToken));
+
+        invoice.LineItems = lines.ToList();
+        return invoice;
     }
 
     public async Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default)
@@ -94,16 +198,94 @@ public class InvoiceRepository(DapperContext dapperContext, IChainHashService ch
             new { TenantId = tenantId, SubAccountId = tenantContext.ActiveSubAccountId });
     }
 
-    public async Task UpdateAsync(Guid id, Guid tenantId, string invoiceNumber, decimal amount, DateTimeOffset issuedDate, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateAsync(
+        Guid id,
+        Guid tenantId,
+        Guid clientId,
+        string currency,
+        decimal taxRate,
+        decimal discountAmount,
+        DateTimeOffset? dueDate,
+        string? notes,
+        IReadOnlyList<InvoiceLineItem> lines,
+        CancellationToken cancellationToken = default)
     {
-        using var connection = dapperContext.CreateConnection();
+        using var connection = (NpgsqlConnection)dapperContext.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var subtotal = lines.Sum(l => l.Quantity * l.UnitPrice);
+        var taxAmount = Math.Round((subtotal - discountAmount) * taxRate, 2);
+        var amount = subtotal - discountAmount + taxAmount;
+        var now = DateTimeOffset.UtcNow;
+
+        var affected = await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE invoices
+                SET client_id = @ClientId, currency = @Currency, tax_rate = @TaxRate, discount_amount = @DiscountAmount,
+                    due_date = @DueDate, notes = @Notes, subtotal = @Subtotal, tax_amount = @TaxAmount,
+                    amount = @Amount, outstanding_balance = @Amount, updated_at = @UpdatedAt
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false AND status = 'draft'
+                """,
+                new
+                {
+                    ClientId = clientId,
+                    Currency = currency,
+                    TaxRate = taxRate,
+                    DiscountAmount = discountAmount,
+                    DueDate = dueDate,
+                    Notes = notes,
+                    Subtotal = subtotal,
+                    TaxAmount = taxAmount,
+                    Amount = amount,
+                    UpdatedAt = now,
+                    Id = id,
+                    TenantId = tenantId
+                },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        if (affected == 0)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
         await connection.ExecuteAsync(
-            """
-            UPDATE invoices
-            SET invoice_number = @InvoiceNumber, amount = @Amount, issued_date = @IssuedDate, updated_at = @UpdatedAt
-            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
-            """,
-            new { InvoiceNumber = invoiceNumber, Amount = amount, IssuedDate = issuedDate, UpdatedAt = DateTime.UtcNow, Id = id, TenantId = tenantId });
+            new CommandDefinition(
+                "DELETE FROM invoice_line_items WHERE invoice_id = @Id",
+                new { Id = id },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        foreach (var line in lines)
+        {
+            var lineAmount = line.Quantity * line.UnitPrice;
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    """
+                    INSERT INTO invoice_line_items (id, invoice_id, tenant_id, description, quantity, unit_price, amount, created_at, updated_at)
+                    VALUES (@Id, @InvoiceId, @TenantId, @Description, @Quantity, @UnitPrice, @Amount, @CreatedAt, @UpdatedAt)
+                    """,
+                    new
+                    {
+                        Id = line.Id == default ? Guid.NewGuid() : line.Id,
+                        InvoiceId = id,
+                        TenantId = tenantId,
+                        line.Description,
+                        line.Quantity,
+                        line.UnitPrice,
+                        Amount = lineAmount,
+                        CreatedAt = now,
+                        UpdatedAt = now
+                    },
+                    transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public async Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)

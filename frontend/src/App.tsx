@@ -15,6 +15,7 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { InvoicesPage } from './pages/InvoicesPage'
+import { NewInvoice } from './pages/invoices/NewInvoice'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
@@ -96,6 +97,7 @@ export default function App() {
         <Route element={<AuthenticatedLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/invoices" element={<InvoicesPage />} />
+          <Route path="/invoices/new" element={<NewInvoice />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />

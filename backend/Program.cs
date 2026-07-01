@@ -89,6 +89,7 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();
 builder.Services.AddSingleton<ICurrencyService, CurrencyService>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
+builder.Services.AddScoped<IInvoiceNumberService, InvoiceNumberService>();
 builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
