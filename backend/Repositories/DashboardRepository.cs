@@ -17,11 +17,12 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
 {
     public async Task<DashboardSummaryDto> GetSummaryAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
-        using var connection = dapperContext.CreateConnection();
-
         var monthStart = new DateTimeOffset(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, TimeSpan.Zero);
 
-        var revenueMtdRows = await connection.QueryAsync<(decimal Amount, string? Currency)>(
+        // A single Npgsql connection can't run concurrent commands, so each query
+        // below gets its own connection — that's what actually lets Task.WhenAll
+        // run them in parallel instead of just queuing them on one connection.
+        var revenueMtdTask = QueryOwnConnectionAsync(conn => conn.QueryAsync<(decimal Amount, string? Currency)>(
             """
             SELECT p.amount, NULL AS currency
             FROM payments p
@@ -29,9 +30,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND p.is_deleted = false
               AND p.paid_at >= @MonthStart
             """,
-            new { TenantId = tenantId, MonthStart = monthStart });
+            new { TenantId = tenantId, MonthStart = monthStart }));
 
-        var outstandingRows = (await connection.QueryAsync<(decimal Balance, string? Currency)>(
+        var outstandingTask = QueryOwnConnectionAsync(conn => conn.QueryAsync<(decimal Balance, string? Currency)>(
             """
             SELECT i.outstanding_balance, i.currency
             FROM invoices i
@@ -39,9 +40,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND i.is_deleted = false
               AND i.status IN ('sent', 'viewed', 'overdue')
             """,
-            new { TenantId = tenantId })).ToList();
+            new { TenantId = tenantId }));
 
-        var overdueRows = await connection.QueryAsync<(decimal Balance, string? Currency)>(
+        var overdueTask = QueryOwnConnectionAsync(conn => conn.QueryAsync<(decimal Balance, string? Currency)>(
             """
             SELECT i.outstanding_balance, i.currency
             FROM invoices i
@@ -49,9 +50,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND i.is_deleted = false
               AND i.status = 'overdue'
             """,
-            new { TenantId = tenantId });
+            new { TenantId = tenantId }));
 
-        var overdueCount = await connection.ExecuteScalarAsync<int>(
+        var overdueCountTask = QueryOwnConnectionAsync(conn => conn.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
             FROM invoices
@@ -59,9 +60,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND is_deleted = false
               AND status = 'overdue'
             """,
-            new { TenantId = tenantId });
+            new { TenantId = tenantId }));
 
-        var paidMtd = await connection.ExecuteScalarAsync<int>(
+        var paidMtdTask = QueryOwnConnectionAsync(conn => conn.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(*)
             FROM invoices
@@ -70,9 +71,9 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND status = 'paid'
               AND updated_at >= @MonthStart
             """,
-            new { TenantId = tenantId, MonthStart = monthStart });
+            new { TenantId = tenantId, MonthStart = monthStart }));
 
-        var clientCount = await connection.ExecuteScalarAsync<int>(
+        var clientCountTask = QueryOwnConnectionAsync(conn => conn.ExecuteScalarAsync<int>(
             """
             SELECT COUNT(DISTINCT client_id)
             FROM invoices
@@ -81,9 +82,14 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
               AND client_id IS NOT NULL
               AND issued_date >= @MonthStart
             """,
-            new { TenantId = tenantId, MonthStart = monthStart });
+            new { TenantId = tenantId, MonthStart = monthStart }));
 
-        var revenueMtd = revenueMtdRows.Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
+        await Task.WhenAll(revenueMtdTask, outstandingTask, overdueTask, overdueCountTask, paidMtdTask, clientCountTask);
+
+        var outstandingRows = outstandingTask.Result.ToList();
+        var overdueRows = overdueTask.Result;
+
+        var revenueMtd = revenueMtdTask.Result.Sum(r => currencyService.ToPhpCentavos(r.Amount, r.Currency));
         var outstanding = outstandingRows.Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
         var overdue = overdueRows.Sum(r => currencyService.ToPhpCentavos(r.Balance, r.Currency));
 
@@ -91,10 +97,16 @@ public class DashboardRepository(DapperContext dapperContext, ICurrencyService c
             RevenueMtdCentavos: revenueMtd,
             OutstandingCentavos: outstanding,
             OverdueCentavos: overdue,
-            OverdueCount: overdueCount,
-            PaidMtd: paidMtd,
-            ClientCount: clientCount,
+            OverdueCount: overdueCountTask.Result,
+            PaidMtd: paidMtdTask.Result,
+            ClientCount: clientCountTask.Result,
             OutstandingTotal: outstandingRows.Sum(r => r.Balance));
+    }
+
+    private async Task<T> QueryOwnConnectionAsync<T>(Func<System.Data.IDbConnection, Task<T>> query)
+    {
+        using var connection = dapperContext.CreateConnection();
+        return await query(connection);
     }
 
     public async Task<IEnumerable<RevenueTrendPointDto>> GetRevenueTrendAsync(Guid tenantId, int months, CancellationToken cancellationToken = default)

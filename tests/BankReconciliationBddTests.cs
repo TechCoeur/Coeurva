@@ -87,7 +87,7 @@ public class BankReconciliationBddTests
         long amountCentavos,
         string description = "Test payment")
     {
-        var svc = BuildLedgerService(conn);
+        var svc = BuildLedgerService();
 
         var input = new JournalEntryInput(
             TenantId: tenantId,
@@ -108,12 +108,16 @@ public class BankReconciliationBddTests
         return entry.Id;
     }
 
-    private static LedgerService BuildLedgerService(NpgsqlConnection conn)
+    private static LedgerService BuildLedgerService()
     {
+        // NpgsqlConnection.ConnectionString on an already-open connection can come
+        // back without the password (Npgsql normalizes/redacts it), which made this
+        // silently fall back to a passwordless local connection. Use the known-good
+        // TEST_DATABASE_URL directly instead of round-tripping through a live connection.
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["DATABASE_URL"] = conn.ConnectionString
+                ["DATABASE_URL"] = ConnectionString
             })
             .Build();
         return new LedgerService(new DapperContext(config));
@@ -143,7 +147,9 @@ public class BankReconciliationBddTests
             {
                 id = txId,
                 tid = tenantId,
-                date,
+                // Dapper has no built-in DbType mapping for DateOnly; convert to
+                // DateTime before binding (matches the convention LedgerService uses).
+                date = date.ToDateTime(TimeOnly.MinValue),
                 desc = description,
                 amount = amountCentavos,
                 @ref = reference,

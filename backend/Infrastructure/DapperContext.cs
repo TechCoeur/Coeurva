@@ -17,6 +17,41 @@ public sealed class DapperContext
     static DapperContext()
     {
         Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
+
+        // Dapper has no built-in mapping for DateOnly (added in .NET 6, after
+        // Dapper's type map was written). Without this, deserializing a Postgres
+        // `date` column into a DateOnly-typed record/tuple field throws
+        // InvalidCastException — this was silently breaking bank reconciliation
+        // matching (ReconciliationService.FindMatchesAsync) in production.
+        Dapper.SqlMapper.AddTypeHandler(new DateOnlyTypeHandler());
+        Dapper.SqlMapper.AddTypeHandler(new NullableDateOnlyTypeHandler());
+    }
+
+    private sealed class DateOnlyTypeHandler : Dapper.SqlMapper.TypeHandler<DateOnly>
+    {
+        public override void SetValue(IDbDataParameter parameter, DateOnly value) =>
+            parameter.Value = value.ToDateTime(TimeOnly.MinValue);
+
+        public override DateOnly Parse(object value) => value switch
+        {
+            DateOnly d => d,
+            DateTime dt => DateOnly.FromDateTime(dt),
+            _ => DateOnly.FromDateTime((DateTime)Convert.ChangeType(value, typeof(DateTime)))
+        };
+    }
+
+    private sealed class NullableDateOnlyTypeHandler : Dapper.SqlMapper.TypeHandler<DateOnly?>
+    {
+        public override void SetValue(IDbDataParameter parameter, DateOnly? value) =>
+            parameter.Value = value is { } d ? d.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
+
+        public override DateOnly? Parse(object value) => value switch
+        {
+            null or DBNull => null,
+            DateOnly d => d,
+            DateTime dt => DateOnly.FromDateTime(dt),
+            _ => DateOnly.FromDateTime((DateTime)Convert.ChangeType(value, typeof(DateTime)))
+        };
     }
 
     public DapperContext(IConfiguration configuration)

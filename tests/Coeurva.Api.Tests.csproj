@@ -31,6 +31,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Test collections default to parallel; the shared Supabase test DB's pooler
+         caps concurrent connections at 15, so parallel BDD test classes flooded it
+         and caused widespread "max clients reached" flakiness unrelated to the
+         code under test. Serialize collections so the pool never gets overrun. -->
+    <None Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\backend\Coeurva.Api.csproj" />
   </ItemGroup>
 

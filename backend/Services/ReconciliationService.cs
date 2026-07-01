@@ -53,7 +53,7 @@ public class ReconciliationService(DapperContext dapperContext) : IReconciliatio
 
         if (bt == default) return [];
 
-        var rows = await conn.QueryAsync(
+        var rows = await conn.QueryAsync<MatchRow>(
             """
             SELECT
                 je.id              AS JournalEntryId,
@@ -68,7 +68,7 @@ public class ReconciliationService(DapperContext dapperContext) : IReconciliatio
             WHERE je.tenant_id = @TenantId
               AND je.is_deleted = false
               AND jl.is_deleted = false
-              AND coa.code = @CashCode
+              AND coa.account_code = @CashCode
               AND (jl.debit_amount = @Amount OR jl.credit_amount = @Amount)
               AND je.entry_date BETWEEN @DateFrom AND @DateTo
               AND NOT EXISTS (
@@ -89,23 +89,30 @@ public class ReconciliationService(DapperContext dapperContext) : IReconciliatio
 
         return rows.Select(r =>
         {
-            DateOnly entryDate = r.EntryDate is DateOnly d ? d : DateOnly.FromDateTime((DateTime)r.EntryDate);
-            int daysDiff = Math.Abs(entryDate.DayNumber - bt.date.DayNumber);
+            int daysDiff = Math.Abs(r.EntryDate.DayNumber - bt.date.DayNumber);
             string confidence = daysDiff == 0 ? "exact" : daysDiff == 1 ? "likely" : "possible";
             string reason = daysDiff == 0
                 ? "Exact date and amount match"
                 : $"Amount match, {daysDiff} day(s) apart";
 
             return new MatchCandidate(
-                (Guid)r.JournalEntryId,
-                (string)r.EntryNumber,
-                entryDate,
-                (string)(r.Description ?? ""),
+                r.JournalEntryId,
+                r.EntryNumber,
+                r.EntryDate,
+                r.Description ?? "",
                 bt.amount,
                 confidence,
                 reason);
         }).ToList();
     }
+
+    private sealed record MatchRow(
+        Guid JournalEntryId,
+        string EntryNumber,
+        DateOnly EntryDate,
+        string? Description,
+        long DebitAmount,
+        long CreditAmount);
 
     public async Task<(IReadOnlyList<UnmatchedBankTransaction>, IReadOnlyList<UnmatchedJournalLine>)> GetUnmatchedAsync(Guid tenantId, CancellationToken ct = default)
     {
@@ -142,7 +149,7 @@ public class ReconciliationService(DapperContext dapperContext) : IReconciliatio
             WHERE je.tenant_id = @TenantId
               AND je.is_deleted = false
               AND jl.is_deleted = false
-              AND coa.code = @CashCode
+              AND coa.account_code = @CashCode
               AND NOT EXISTS (
                   SELECT 1 FROM bank_transactions bt
                   WHERE bt.matched_journal_entry_id = je.id AND bt.is_reconciled = true
