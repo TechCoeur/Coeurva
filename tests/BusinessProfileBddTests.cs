@@ -80,6 +80,18 @@ public class BusinessProfileBddTests
             LogoCalls.Add(new LogoCall(tenantId, logoUrl));
             return Task.CompletedTask;
         }
+
+        public string InvoicePrefixToReturn { get; set; } = "INV";
+        public List<(Guid TenantId, string Prefix)> InvoicePrefixCalls { get; } = [];
+
+        public Task<string> GetInvoicePrefixAsync(Guid tenantId) =>
+            Task.FromResult(InvoicePrefixToReturn);
+
+        public Task UpdateInvoicePrefixAsync(Guid tenantId, string prefix)
+        {
+            InvoicePrefixCalls.Add((tenantId, prefix));
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class CapturingStorageService : IStorageService
