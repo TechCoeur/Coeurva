@@ -20,6 +20,7 @@ public class TenantMiddleware(RequestDelegate next)
             context.Request.Path.StartsWithSegments("/api/email") ||
             context.Request.Path.StartsWithSegments("/api/join") ||
             context.Request.Path.StartsWithSegments("/api/admin") ||
+            context.Request.Path.StartsWithSegments("/api/webhooks") ||
             context.Request.Path.StartsWithSegments("/admin") ||
             context.Request.Path.StartsWithSegments("/hangfire") ||
             (context.Request.Method == HttpMethods.Patch &&

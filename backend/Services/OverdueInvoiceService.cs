@@ -27,13 +27,14 @@ public class OverdueInvoiceService(DapperContext dapperContext, ILogger<OverdueI
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task ProcessOverdueInvoicesAsync(CancellationToken cancellationToken)
+    /// <summary>Runs one sweep immediately. Public so tests can exercise the sweep without the PeriodicTimer loop.</summary>
+    public async Task ProcessOverdueInvoicesAsync(CancellationToken cancellationToken)
     {
         using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
         await conn.OpenAsync(cancellationToken);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken);
 
-        var updated = await conn.QueryAsync(
+        var updated = await conn.QueryAsync<Guid>(
             new CommandDefinition(
                 """
                 WITH due AS (
@@ -54,13 +55,13 @@ public class OverdueInvoiceService(DapperContext dapperContext, ILogger<OverdueI
                     FROM marked
                     RETURNING invoice_id
                 )
-                SELECT invoice_id AS Id FROM logged
+                SELECT invoice_id FROM logged
                 """,
                 transaction: tx, cancellationToken: cancellationToken));
 
         await tx.CommitAsync(cancellationToken);
 
-        var invoiceIds = updated.Select(r => (Guid)r.Id).ToList();
+        var invoiceIds = updated.ToList();
         logger.LogInformation("Overdue invoice sweep marked {Count} invoice(s) as overdue: {InvoiceIds}",
             invoiceIds.Count, invoiceIds);
     }
