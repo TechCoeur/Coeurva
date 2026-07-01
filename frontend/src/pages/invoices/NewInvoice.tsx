@@ -313,6 +313,9 @@ export function NewInvoice() {
                           placeholder="Item description"
                           {...register(`lines.${i}.description`)}
                         />
+                        {errors.lines?.[i]?.description && (
+                          <div className="field-error">{errors.lines[i]?.description?.message}</div>
+                        )}
                       </td>
                       <td>
                         <input
@@ -322,6 +325,9 @@ export function NewInvoice() {
                           className={`form-input text-right${errors.lines?.[i]?.quantity ? ' input-error' : ''}`}
                           {...register(`lines.${i}.quantity`, { valueAsNumber: true })}
                         />
+                        {errors.lines?.[i]?.quantity && (
+                          <div className="field-error">{errors.lines[i]?.quantity?.message}</div>
+                        )}
                       </td>
                       <td>
                         <input
@@ -331,6 +337,9 @@ export function NewInvoice() {
                           className={`form-input text-right${errors.lines?.[i]?.unitPrice ? ' input-error' : ''}`}
                           {...register(`lines.${i}.unitPrice`, { valueAsNumber: true })}
                         />
+                        {errors.lines?.[i]?.unitPrice && (
+                          <div className="field-error">{errors.lines[i]?.unitPrice?.message}</div>
+                        )}
                       </td>
                       <td className="mono text-right">{formatMoney(amount)}</td>
                       <td>
