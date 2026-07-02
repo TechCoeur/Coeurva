@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { usePermissions } from '../../hooks/usePermissions'
 import { SetRecurringModal } from '../../components/invoices/SetRecurringModal'
+import { downloadInvoicePdf } from '../../services/invoicePdf'
 
 export interface InvoiceListItem {
   id: string
@@ -46,6 +47,16 @@ export function InvoiceList() {
   const { tenantId } = useAuth()
   const queryClient = useQueryClient()
   const [recurringTarget, setRecurringTarget] = useState<InvoiceListItem | null>(null)
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+
+  const handleDownload = async (inv: InvoiceListItem) => {
+    setDownloadingId(inv.id)
+    try {
+      await downloadInvoicePdf(inv.id, inv.invoiceNumber)
+    } finally {
+      setDownloadingId(null)
+    }
+  }
 
   const toggleReminders = async (inv: InvoiceListItem) => {
     await apiClient.patch(`/invoices/${inv.id}/reminders`, { remindersDisabled: !inv.remindersDisabled })
@@ -136,7 +147,7 @@ export function InvoiceList() {
               )}
               {invoices?.map((inv) => (
                 <tr key={inv.id}>
-                  <td>{inv.invoiceNumber}</td>
+                  <td><Link to={`/invoices/${inv.id}`}>{inv.invoiceNumber}</Link></td>
                   <td>{inv.clientName ?? '—'}</td>
                   <td>{new Date(inv.issuedDate).toLocaleDateString()}</td>
                   <td>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : '—'}</td>
@@ -146,6 +157,16 @@ export function InvoiceList() {
                   <td className="col-center"><StatusBadge status={inv.status} /></td>
                   <td className="col-right">
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <button
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => handleDownload(inv)}
+                        disabled={downloadingId === inv.id}
+                        title="Download PDF"
+                      >
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                      </button>
                       {can('create:invoice') && (
                         <>
                           <button className="btn btn-ghost btn-sm" onClick={() => setRecurringTarget(inv)}>

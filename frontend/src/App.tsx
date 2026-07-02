@@ -15,6 +15,7 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { InvoiceList } from './pages/invoices/InvoiceList'
+import { InvoiceDetail } from './pages/invoices/InvoiceDetail'
 import { NewInvoice } from './pages/invoices/NewInvoice'
 import { RecurringSchedules } from './pages/invoices/RecurringSchedules'
 import { PayInvoicePage } from './pages/PayInvoicePage'
@@ -103,6 +104,7 @@ export default function App() {
           <Route path="/invoices" element={<InvoiceList />} />
           <Route path="/invoices/new" element={<NewInvoice />} />
           <Route path="/invoices/recurring" element={<RecurringSchedules />} />
+          <Route path="/invoices/:id" element={<InvoiceDetail />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />

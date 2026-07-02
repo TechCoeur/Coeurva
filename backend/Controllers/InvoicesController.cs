@@ -49,6 +49,22 @@ public class InvoicesController(
         return Ok(MapToResponse(invoice, clientName));
     }
 
+    [HttpGet("{id:guid}/pdf")]
+    public async Task<IActionResult> DownloadPdf(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var invoice = await invoiceRepository.GetByIdAsync(id, tenantId, cancellationToken);
+        if (invoice is null) return NotFound();
+
+        var clientName = await GetClientNameAsync(invoice.ClientId, tenantId, cancellationToken);
+        var pdfBytes = await pdfService.GenerateInvoicePdfAsync(id, tenantId, cancellationToken);
+
+        var safeClientName = string.IsNullOrWhiteSpace(clientName) ? "client" : clientName.Replace(' ', '_');
+        return File(pdfBytes, "application/pdf", $"{invoice.InvoiceNumber}_{safeClientName}.pdf");
+    }
+
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
     public async Task<IActionResult> Create(

@@ -12,6 +12,7 @@ public class PdfService(
     IInvoiceRepository invoiceRepository,
     DapperContext dapperContext,
     HttpClient httpClient,
+    IConfiguration configuration,
     ILogger<PdfService> logger) : IPdfService
 {
     public async Task<byte[]> GenerateInvoicePdfAsync(Guid invoiceId, Guid tenantId, CancellationToken cancellationToken = default)
@@ -50,12 +51,15 @@ public class PdfService(
             }
         }
 
-        var document = new InvoiceDocument(invoice, tenant, client, logoBytes);
+        var frontendUrl = configuration["FRONTEND_URL"]?.TrimEnd('/') ?? "https://app.coeurva.com";
+        var payUrl = $"{frontendUrl}/pay/{invoiceId}";
+
+        var document = new InvoiceDocument(invoice, tenant, client, logoBytes, payUrl);
         return document.GeneratePdf();
     }
 }
 
-file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byte[]? logoBytes) : IDocument
+file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byte[]? logoBytes, string payUrl) : IDocument
 {
     public DocumentMetadata GetMetadata() => DocumentMetadata.Default;
 
@@ -69,7 +73,21 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
 
             page.Header().Element(ComposeHeader);
             page.Content().Element(ComposeContent);
-            page.Footer().AlignCenter().Text($"Invoice {invoice.InvoiceNumber}").FontSize(8).FontColor(Colors.Grey.Medium);
+            page.Footer().Element(ComposeFooter);
+        });
+    }
+
+    private void ComposeFooter(IContainer container)
+    {
+        container.Column(column =>
+        {
+            column.Item().AlignCenter().Text("Thank you for your business").FontSize(8).FontColor(Colors.Grey.Medium);
+            column.Item().AlignCenter().Text(text =>
+            {
+                if (!string.IsNullOrWhiteSpace(tenant?.ContactEmail))
+                    text.Span($"{tenant.ContactEmail}  •  ").FontSize(8).FontColor(Colors.Grey.Medium);
+                text.Span(payUrl).FontSize(8).FontColor(Colors.Grey.Medium);
+            });
         });
     }
 
@@ -80,7 +98,7 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
             row.RelativeItem().Column(column =>
             {
                 if (logoBytes is { Length: > 0 })
-                    column.Item().Height(50).Image(logoBytes).FitArea();
+                    column.Item().Height(80).Image(logoBytes).FitArea();
 
                 column.Item().PaddingTop(5).Text(tenant?.Name ?? "").Bold().FontSize(14);
                 if (!string.IsNullOrWhiteSpace(tenant?.Tin))
@@ -96,6 +114,7 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
                 column.Item().AlignRight().Text($"Issued: {invoice.IssuedDate:MMM d, yyyy}");
                 if (invoice.DueDate is { } due)
                     column.Item().AlignRight().Text($"Due: {due:MMM d, yyyy}");
+                column.Item().AlignRight().Text($"Status: {invoice.Status.ToUpperInvariant()}").Bold();
             });
         });
     }
@@ -148,6 +167,14 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
 
                 totals.Item().PaddingTop(4).BorderTop(1).BorderColor(Colors.Grey.Lighten1);
                 AddTotalRow(totals, "Total due", invoice.Amount, invoice.Currency, bold: true);
+
+                if (invoice.Currency != "PHP")
+                {
+                    var phpEquivalent = invoice.Amount * invoice.FxRate;
+                    totals.Item().PaddingTop(2).AlignRight().Text(
+                        $"PHP Equivalent: ₱{phpEquivalent:N2} (@ {invoice.FxRate:N4} on {invoice.IssuedDate:MMM d, yyyy})")
+                        .FontSize(8).FontColor(Colors.Grey.Medium);
+                }
             });
 
             if (!string.IsNullOrWhiteSpace(invoice.Notes))
