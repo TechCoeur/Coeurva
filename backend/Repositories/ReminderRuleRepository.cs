@@ -50,7 +50,7 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
         using var connection = dapperContext.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<ReminderRule>(
             new CommandDefinition(
-                "SELECT * FROM reminder_rules WHERE id = @Id AND tenant_id = @TenantId",
+                "SELECT * FROM reminder_rules WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false",
                 new { Id = id, TenantId = tenantId },
                 cancellationToken: cancellationToken));
     }
@@ -60,7 +60,7 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
         using var connection = dapperContext.CreateConnection();
         return await connection.QueryAsync<ReminderRule>(
             new CommandDefinition(
-                "SELECT * FROM reminder_rules WHERE tenant_id = @TenantId ORDER BY days_offset",
+                "SELECT * FROM reminder_rules WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY days_offset",
                 new { TenantId = tenantId },
                 cancellationToken: cancellationToken));
     }
@@ -75,7 +75,7 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
                 SET days_offset = COALESCE(@DaysOffset, days_offset),
                     is_enabled = COALESCE(@IsEnabled, is_enabled),
                     updated_at = NOW()
-                WHERE id = @Id AND tenant_id = @TenantId
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
                 """,
                 new { Id = id, TenantId = tenantId, DaysOffset = daysOffset, IsEnabled = isEnabled },
                 cancellationToken: cancellationToken));
@@ -88,7 +88,11 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
         using var connection = dapperContext.CreateConnection();
         var affected = await connection.ExecuteAsync(
             new CommandDefinition(
-                "DELETE FROM reminder_rules WHERE id = @Id AND tenant_id = @TenantId",
+                """
+                UPDATE reminder_rules
+                SET is_deleted = true, updated_at = NOW()
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+                """,
                 new { Id = id, TenantId = tenantId },
                 cancellationToken: cancellationToken));
 
@@ -100,7 +104,7 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
         using var connection = dapperContext.CreateConnection();
         return await connection.QueryAsync<ReminderRule>(
             new CommandDefinition(
-                "SELECT * FROM reminder_rules WHERE is_enabled = true",
+                "SELECT * FROM reminder_rules WHERE is_enabled = true AND is_deleted = false",
                 cancellationToken: cancellationToken));
     }
 

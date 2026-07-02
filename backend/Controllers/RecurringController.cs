@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.DTOs.Recurring;
 using Coeurva.Api.Entities;
@@ -96,6 +97,33 @@ public class RecurringController(
             EntityId:       id,
             BeforeSnapshot: before,
             AfterSnapshot:  new { request.Status, request.Frequency }
+        ), cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)
+               ?? User.FindFirstValue("sub");
+        if (!Guid.TryParse(sub, out var userId))
+            return Unauthorized();
+
+        var existing = await recurringScheduleRepository.GetByIdAsync(id, tenantId, cancellationToken);
+        if (existing is null) return NotFound();
+
+        var success = await recurringScheduleRepository.SoftDeleteAsync(id, tenantId, userId, cancellationToken);
+        if (!success) return NotFound();
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:     "recurring_schedule.deleted",
+            EntityType: "RecurringSchedule",
+            EntityId:   id
         ), cancellationToken);
 
         return NoContent();

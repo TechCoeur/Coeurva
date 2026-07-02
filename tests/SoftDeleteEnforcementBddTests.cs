@@ -414,6 +414,24 @@ public class SoftDeleteEnforcementBddTests
     private static readonly string ControllersDir = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "backend", "Controllers"));
 
+    /// <summary>
+    /// Files that legitimately contain a raw "DELETE FROM" but aren't a soft-delete
+    /// policy violation, along with why. New entries should be rare and justified —
+    /// this is not an escape hatch for financial-record hard deletes.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> AllowedHardDeletes = new Dictionary<string, string>
+    {
+        ["InvoiceRepository.cs"] =
+            "Deletes invoice_line_items to re-sync them wholesale during InvoiceRepository.UpdateAsync, " +
+            "which is gated to status = 'draft' invoices only — a draft has no financial/audit significance " +
+            "until it's sent, and its line items are immediately replaced within the same transaction.",
+        ["OnboardingActionsController.cs"] =
+            "Deletes the tenant/user/role rows for a self-service onboarding *cancellation*, before any " +
+            "financial data (invoices, payments) exists for that tenant. The action writes its own audit " +
+            "row to onboarding_cancellations first, and exists specifically so users can erase an incomplete " +
+            "signup — soft-deleting here would leave PII behind that the user asked to remove.",
+    }.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase);
+
     [Fact]
     public void Scenario3_NoRepositoryFile_ContainsHardDeleteFromSql()
     {
@@ -427,13 +445,15 @@ public class SoftDeleteEnforcementBddTests
         var violations = files
             .Where(f => File.ReadAllText(f).Contains("DELETE FROM", StringComparison.OrdinalIgnoreCase))
             .Select(Path.GetFileName)
+            .Where(name => !AllowedHardDeletes.ContainsKey(name!))
             .ToList();
 
-        // Then: no such statement exists — all deletes are soft
+        // Then: no unjustified hard-delete statement exists — all deletes of live
+        // financial records are soft
         Assert.True(
             violations.Count == 0,
             $"Hard 'DELETE FROM' SQL found in: {string.Join(", ", violations)}. " +
-            "Use SoftDeleteAsync instead.");
+            "Use SoftDeleteAsync instead, or add a justified entry to AllowedHardDeletes.");
     }
 
     [Fact]
@@ -449,9 +469,10 @@ public class SoftDeleteEnforcementBddTests
         var violations = files
             .Where(f => File.ReadAllText(f).Contains("DELETE FROM", StringComparison.OrdinalIgnoreCase))
             .Select(Path.GetFileName)
+            .Where(name => !AllowedHardDeletes.ContainsKey(name!))
             .ToList();
 
-        // Then: no controller directly issues a SQL DELETE on a financial table
+        // Then: no controller directly issues an unjustified SQL DELETE on a financial table
         Assert.True(
             violations.Count == 0,
             $"Hard 'DELETE FROM' SQL found in controller(s): {string.Join(", ", violations)}.");

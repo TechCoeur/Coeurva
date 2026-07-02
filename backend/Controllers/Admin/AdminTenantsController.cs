@@ -721,10 +721,10 @@ public class AdminTenantsController(
 
         const string whereClause = """
             WHERE al.tenant_id = @TenantId
-              AND (@Action     IS NULL OR al.action      = @Action)
-              AND (@EntityType IS NULL OR al.entity_type = @EntityType)
-              AND (@FromDate   IS NULL OR al.created_at >= @FromDate)
-              AND (@ToDate     IS NULL OR al.created_at <= @ToDate)
+              AND (@Action::varchar     IS NULL OR al.action      = @Action)
+              AND (@EntityType::varchar IS NULL OR al.entity_type = @EntityType)
+              AND (@FromDate::timestamptz IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate::timestamptz   IS NULL OR al.created_at <= @ToDate)
             """;
 
         var totalCount = await conn.ExecuteScalarAsync<int>(
@@ -776,10 +776,10 @@ public class AdminTenantsController(
 
         const string whereClause = """
             WHERE al.tenant_id = @TenantId
-              AND (@Action     IS NULL OR al.action      = @Action)
-              AND (@EntityType IS NULL OR al.entity_type = @EntityType)
-              AND (@FromDate   IS NULL OR al.created_at >= @FromDate)
-              AND (@ToDate     IS NULL OR al.created_at <= @ToDate)
+              AND (@Action::varchar     IS NULL OR al.action      = @Action)
+              AND (@EntityType::varchar IS NULL OR al.entity_type = @EntityType)
+              AND (@FromDate::timestamptz IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate::timestamptz   IS NULL OR al.created_at <= @ToDate)
             """;
 
         var entries = await conn.QueryAsync<ActivityLogEntry>(

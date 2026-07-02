@@ -13,6 +13,7 @@ public interface IRecurringScheduleRepository
     Task<bool> UpdateAsync(Guid id, Guid tenantId, string? status, string? frequency, CancellationToken cancellationToken = default);
     Task<IEnumerable<RecurringSchedule>> GetDueAsync(DateOnly asOf, CancellationToken cancellationToken = default);
     Task AdvanceNextRunDateAsync(Guid id, DateOnly nextRunDate, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
 
 public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurringScheduleRepository
@@ -53,7 +54,7 @@ public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurri
         using var connection = dapperContext.CreateConnection();
         return await connection.QuerySingleOrDefaultAsync<RecurringSchedule>(
             new CommandDefinition(
-                "SELECT * FROM recurring_schedules WHERE id = @Id AND tenant_id = @TenantId",
+                "SELECT * FROM recurring_schedules WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false",
                 new { Id = id, TenantId = tenantId },
                 cancellationToken: cancellationToken));
     }
@@ -63,7 +64,7 @@ public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurri
         using var connection = dapperContext.CreateConnection();
         return await connection.QueryAsync<RecurringSchedule>(
             new CommandDefinition(
-                "SELECT * FROM recurring_schedules WHERE tenant_id = @TenantId ORDER BY created_at DESC",
+                "SELECT * FROM recurring_schedules WHERE tenant_id = @TenantId AND is_deleted = false ORDER BY created_at DESC",
                 new { TenantId = tenantId },
                 cancellationToken: cancellationToken));
     }
@@ -78,7 +79,7 @@ public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurri
                 SET status = COALESCE(@Status, status),
                     frequency = COALESCE(@Frequency, frequency),
                     updated_at = NOW()
-                WHERE id = @Id AND tenant_id = @TenantId
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
                 """,
                 new { Id = id, TenantId = tenantId, Status = status, Frequency = frequency },
                 cancellationToken: cancellationToken));
@@ -91,9 +92,25 @@ public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurri
         using var connection = dapperContext.CreateConnection();
         return await connection.QueryAsync<RecurringSchedule>(
             new CommandDefinition(
-                "SELECT * FROM recurring_schedules WHERE next_run_date <= @AsOf AND status = 'active'",
+                "SELECT * FROM recurring_schedules WHERE next_run_date <= @AsOf AND status = 'active' AND is_deleted = false",
                 new { AsOf = asOf },
                 cancellationToken: cancellationToken));
+    }
+
+    public async Task<bool> SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        var affected = await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE recurring_schedules
+                SET is_deleted = true, deleted_at = @DeletedAt, deleted_by = @DeletedBy, updated_at = @DeletedAt
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+                """,
+                new { Id = id, TenantId = tenantId, DeletedBy = deletedBy, DeletedAt = DateTimeOffset.UtcNow },
+                cancellationToken: cancellationToken));
+
+        return affected > 0;
     }
 
     public async Task AdvanceNextRunDateAsync(Guid id, DateOnly nextRunDate, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)

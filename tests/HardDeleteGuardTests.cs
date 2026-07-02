@@ -18,6 +18,19 @@ public class HardDeleteGuardTests
     private static readonly string RepositoriesDir = Path.GetFullPath(
         Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "backend", "Repositories"));
 
+    /// <summary>
+    /// Files that legitimately contain a raw "DELETE FROM" but aren't a soft-delete
+    /// policy violation, along with why. Kept in sync with the equivalent allowlist in
+    /// SoftDeleteEnforcementBddTests — see that file for the full justification.
+    /// </summary>
+    private static readonly HashSet<string> AllowedHardDeleteFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // Re-syncs invoice_line_items wholesale during InvoiceRepository.UpdateAsync,
+        // which only ever runs on status = 'draft' invoices — no financial/audit
+        // significance is lost since the rows are replaced within the same transaction.
+        "InvoiceRepository.cs",
+    };
+
     [Fact]
     public void NoRepositoryClass_ContainsHardDeleteSql()
     {
@@ -33,10 +46,13 @@ public class HardDeleteGuardTests
 
         foreach (var file in files)
         {
+            var fileName = Path.GetFileName(file);
+            if (AllowedHardDeleteFiles.Contains(fileName)) continue;
+
             var content = File.ReadAllText(file);
             if (content.Contains("DELETE FROM", StringComparison.OrdinalIgnoreCase))
             {
-                violations.Add(Path.GetFileName(file));
+                violations.Add(fileName);
             }
         }
 
