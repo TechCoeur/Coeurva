@@ -18,6 +18,7 @@ export interface InvoiceListItem {
   amount: number
   issuedDate: string
   dueDate: string | null
+  remindersDisabled: boolean
   createdAt: string
   updatedAt: string
 }
@@ -45,6 +46,13 @@ export function InvoiceList() {
   const { tenantId } = useAuth()
   const queryClient = useQueryClient()
   const [recurringTarget, setRecurringTarget] = useState<InvoiceListItem | null>(null)
+
+  const toggleReminders = async (inv: InvoiceListItem) => {
+    await apiClient.patch(`/invoices/${inv.id}/reminders`, { remindersDisabled: !inv.remindersDisabled })
+    queryClient.setQueryData<InvoiceListItem[]>(INVOICES_QUERY_KEY, (current) =>
+      current?.map((i) => (i.id === inv.id ? { ...i, remindersDisabled: !inv.remindersDisabled } : i)),
+    )
+  }
 
   const { data: invoices, isLoading } = useQuery({
     queryKey: INVOICES_QUERY_KEY,
@@ -137,11 +145,18 @@ export function InvoiceList() {
                   </td>
                   <td className="col-center"><StatusBadge status={inv.status} /></td>
                   <td className="col-right">
-                    {can('create:invoice') && (
-                      <button className="btn btn-ghost btn-sm" onClick={() => setRecurringTarget(inv)}>
-                        Set as recurring
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      {can('create:invoice') && (
+                        <>
+                          <button className="btn btn-ghost btn-sm" onClick={() => setRecurringTarget(inv)}>
+                            Set as recurring
+                          </button>
+                          <button className="btn btn-ghost btn-sm" onClick={() => toggleReminders(inv)}>
+                            {inv.remindersDisabled ? 'Enable reminders' : 'Disable reminders'}
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

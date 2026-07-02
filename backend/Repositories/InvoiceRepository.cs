@@ -14,6 +14,8 @@ public interface IInvoiceRepository
     Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
+    Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken cancellationToken = default);
+    Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken cancellationToken = default);
 }
 
 public class InvoiceRepository(
@@ -312,5 +314,38 @@ public class InvoiceRepository(
         }
 
         transaction.Commit();
+    }
+
+    public async Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        return await connection.QueryAsync<Invoice>(
+            new CommandDefinition(
+                """
+                SELECT * FROM invoices
+                WHERE tenant_id = @TenantId
+                  AND is_deleted = false
+                  AND reminders_disabled = false
+                  AND status IN ('sent', 'viewed', 'overdue')
+                  AND due_date::date = (CURRENT_DATE + @DaysOffset)
+                """,
+                new { TenantId = tenantId, DaysOffset = daysOffset },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+        var affected = await connection.ExecuteAsync(
+            new CommandDefinition(
+                """
+                UPDATE invoices
+                SET reminders_disabled = @RemindersDisabled, updated_at = NOW()
+                WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false
+                """,
+                new { Id = id, TenantId = tenantId, RemindersDisabled = remindersDisabled },
+                cancellationToken: cancellationToken));
+
+        return affected > 0;
     }
 }

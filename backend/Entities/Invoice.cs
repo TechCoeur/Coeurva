@@ -20,5 +20,6 @@ public class Invoice : SoftDeletableEntity
     public decimal FxRate { get; set; } = 1m;
     public string? Notes { get; set; }
     public Guid? CreatedBy { get; set; }
+    public bool RemindersDisabled { get; set; }
     public IReadOnlyList<InvoiceLineItem> LineItems { get; set; } = [];
 }

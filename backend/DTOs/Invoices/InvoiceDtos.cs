@@ -28,6 +28,8 @@ public record InvoiceLineItemResponse(Guid Id, string Description, decimal Quant
 
 public record SendInvoiceRequest(string? Message);
 
+public record UpdateInvoiceRemindersRequest(bool RemindersDisabled);
+
 public record InvoiceResponse(
     Guid Id,
     string InvoiceNumber,
@@ -43,6 +45,7 @@ public record InvoiceResponse(
     DateTimeOffset IssuedDate,
     DateTimeOffset? DueDate,
     string? Notes,
+    bool RemindersDisabled,
     IReadOnlyList<InvoiceLineItemResponse> Lines,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);

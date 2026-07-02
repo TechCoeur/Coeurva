@@ -34,6 +34,7 @@ import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
 import { AuditLogPage } from './pages/settings/AuditLog'
+import { RemindersSettingsPage } from './pages/settings/Reminders'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { OnboardCancelPage } from './pages/OnboardCancelPage'
 import { OnboardWrongInfoPage } from './pages/OnboardWrongInfoPage'
@@ -192,6 +193,7 @@ export default function App() {
               </RequireRole>
             }
           />
+          <Route path="/settings/reminders" element={<RemindersSettingsPage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />

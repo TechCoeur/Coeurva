@@ -1,5 +1,7 @@
 using Coeurva.Api.Authorization;
+using Coeurva.Api.DTOs.Reminders;
 using Coeurva.Api.DTOs.Settings;
+using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
 using Coeurva.Api.Services;
 using FluentValidation;
@@ -14,9 +16,12 @@ namespace Coeurva.Api.Controllers;
 public class SettingsController(
     IValidator<UpdateProfileRequest> profileValidator,
     IValidator<UpdateInvoicePrefixRequest> invoicePrefixValidator,
+    IValidator<CreateReminderRuleRequest> createReminderRuleValidator,
+    IValidator<UpdateReminderRuleRequest> updateReminderRuleValidator,
     ITenantContext tenantContext,
     IStorageService storageService,
-    ISettingsRepository settingsRepository) : ControllerBase
+    ISettingsRepository settingsRepository,
+    IReminderRuleRepository reminderRuleRepository) : ControllerBase
 {
     public const long MaxLogoBytes = 2 * 1024 * 1024; // 2 MB
     public const string LogoOversizeError = "Logo must be under 2MB.";
@@ -128,4 +133,81 @@ public class SettingsController(
         await settingsRepository.UpdateInvoicePrefixAsync(tenant.Id, request.Prefix);
         return NoContent();
     }
+
+    // GET /api/settings/reminder-rules
+    [HttpGet("reminder-rules")]
+    [Authorize(Policy = Policies.ViewerOrAbove)]
+    public async Task<IActionResult> GetReminderRules(CancellationToken cancellationToken = default)
+    {
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var rules = await reminderRuleRepository.GetAllAsync(tenant.Id, cancellationToken);
+        return Ok(rules.Select(MapToResponse));
+    }
+
+    // POST /api/settings/reminder-rules
+    [HttpPost("reminder-rules")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> CreateReminderRule([FromBody] CreateReminderRuleRequest request, CancellationToken cancellationToken = default)
+    {
+        var validation = await createReminderRuleValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var errors = validation.Errors
+                .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
+                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+            return UnprocessableEntity(new { errors });
+        }
+
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var rule = new ReminderRule
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenant.Id,
+            DaysOffset = request.DaysOffset,
+            IsEnabled = request.IsEnabled
+        };
+
+        var created = await reminderRuleRepository.InsertAsync(rule, cancellationToken);
+        return CreatedAtAction(nameof(GetReminderRules), MapToResponse(created));
+    }
+
+    // PATCH /api/settings/reminder-rules/{id}
+    [HttpPatch("reminder-rules/{id:guid}")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> UpdateReminderRule(Guid id, [FromBody] UpdateReminderRuleRequest request, CancellationToken cancellationToken = default)
+    {
+        var validation = await updateReminderRuleValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            var errors = validation.Errors
+                .GroupBy(e => char.ToLowerInvariant(e.PropertyName[0]) + e.PropertyName[1..])
+                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+            return UnprocessableEntity(new { errors });
+        }
+
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var success = await reminderRuleRepository.UpdateAsync(id, tenant.Id, request.DaysOffset, request.IsEnabled, cancellationToken);
+        return success ? NoContent() : NotFound();
+    }
+
+    // DELETE /api/settings/reminder-rules/{id}
+    [HttpDelete("reminder-rules/{id:guid}")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    public async Task<IActionResult> DeleteReminderRule(Guid id, CancellationToken cancellationToken = default)
+    {
+        var tenant = tenantContext.Tenant;
+        if (tenant is null) return NotFound();
+
+        var success = await reminderRuleRepository.DeleteAsync(id, tenant.Id, cancellationToken);
+        return success ? NoContent() : NotFound();
+    }
+
+    private static ReminderRuleResponse MapToResponse(ReminderRule rule) => new(
+        rule.Id, rule.DaysOffset, rule.IsEnabled, rule.CreatedAt);
 }

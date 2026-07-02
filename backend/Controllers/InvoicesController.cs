@@ -272,6 +272,28 @@ public class InvoicesController(
         return Ok(new { sent = true });
     }
 
+    [HttpPatch("{id:guid}/reminders")]
+    [Authorize(Policy = Policies.AccountantOrAbove)]
+    public async Task<IActionResult> UpdateReminders(
+        Guid id,
+        [FromBody] UpdateInvoiceRemindersRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var success = await invoiceRepository.SetRemindersDisabledAsync(id, tenantId, request.RemindersDisabled, cancellationToken);
+        if (!success) return NotFound();
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:     request.RemindersDisabled ? "invoice.reminders_disabled" : "invoice.reminders_enabled",
+            EntityType: "Invoice",
+            EntityId:   id
+        ), cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPatch("{id:guid}/viewed")]
     [AllowAnonymous]
     public async Task<IActionResult> MarkViewed(Guid id, CancellationToken cancellationToken = default)
@@ -365,6 +387,7 @@ public class InvoicesController(
         invoice.IssuedDate,
         invoice.DueDate,
         invoice.Notes,
+        invoice.RemindersDisabled,
         invoice.LineItems.Select(l => new InvoiceLineItemResponse(l.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount)).ToList(),
         invoice.CreatedAt,
         invoice.UpdatedAt);

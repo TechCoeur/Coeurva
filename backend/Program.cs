@@ -92,6 +92,7 @@ builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IInvoiceNumberService, InvoiceNumberService>();
 builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
 builder.Services.AddScoped<IRecurringScheduleRepository, RecurringScheduleRepository>();
+builder.Services.AddScoped<IReminderRuleRepository, ReminderRuleRepository>();
 builder.Services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IChartOfAccountRepository, ChartOfAccountRepository>();
@@ -267,6 +268,7 @@ builder.Services.AddScoped<DatabaseCleanupJob>();
 // Daily sweep that flips overdue invoices — runs at 01:00 UTC via PeriodicTimer
 builder.Services.AddHostedService<OverdueInvoiceService>();
 builder.Services.AddHostedService<RecurringInvoiceService>();
+builder.Services.AddHostedService<PaymentReminderService>();
 
 // CORS — allow frontend origins configured via env var
 var corsOrigins = builder.Configuration["CORS_ORIGINS"]?.Split(',') ?? [];
