@@ -10,7 +10,7 @@ public interface IReminderRuleRepository
     Task<ReminderRule?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<ReminderRule>> GetAllAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Guid id, Guid tenantId, int? daysOffset, bool? isEnabled, CancellationToken cancellationToken = default);
-    Task<bool> DeleteAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
+    Task<bool> RemoveAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<ReminderRule>> GetAllEnabledAsync(CancellationToken cancellationToken = default);
     Task<bool> HasBeenSentAsync(Guid invoiceId, Guid ruleId, CancellationToken cancellationToken = default);
     Task LogSentAsync(Guid invoiceId, Guid ruleId, CancellationToken cancellationToken = default);
@@ -83,7 +83,7 @@ public class ReminderRuleRepository(DapperContext dapperContext) : IReminderRule
         return affected > 0;
     }
 
-    public async Task<bool> DeleteAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+    public async Task<bool> RemoveAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
     {
         using var connection = dapperContext.CreateConnection();
         var affected = await connection.ExecuteAsync(

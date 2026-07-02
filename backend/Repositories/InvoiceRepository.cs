@@ -327,7 +327,7 @@ public class InvoiceRepository(
                   AND is_deleted = false
                   AND reminders_disabled = false
                   AND status IN ('sent', 'viewed', 'overdue')
-                  AND due_date::date = (CURRENT_DATE + @DaysOffset)
+                  AND due_date::date = (CURRENT_DATE - @DaysOffset)
                 """,
                 new { TenantId = tenantId, DaysOffset = daysOffset },
                 cancellationToken: cancellationToken));

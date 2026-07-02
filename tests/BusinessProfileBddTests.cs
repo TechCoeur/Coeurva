@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Coeurva.Api.Controllers;
+using Coeurva.Api.DTOs.Reminders;
 using Coeurva.Api.DTOs.Settings;
 using Coeurva.Api.Entities;
 using Coeurva.Api.Repositories;
@@ -121,6 +122,33 @@ public class BusinessProfileBddTests
         public Task DeleteAsync(StorageBucket bucket, string path) => Task.CompletedTask;
     }
 
+    private sealed class NoopReminderRuleRepository : IReminderRuleRepository
+    {
+        public Task<ReminderRule> InsertAsync(ReminderRule rule, CancellationToken ct = default)
+            => Task.FromResult(rule);
+
+        public Task<ReminderRule?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult<ReminderRule?>(null);
+
+        public Task<IEnumerable<ReminderRule>> GetAllAsync(Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<ReminderRule>());
+
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, int? daysOffset, bool? isEnabled, CancellationToken ct = default)
+            => Task.FromResult(true);
+
+        public Task<bool> RemoveAsync(Guid id, Guid tenantId, CancellationToken ct = default)
+            => Task.FromResult(true);
+
+        public Task<IEnumerable<ReminderRule>> GetAllEnabledAsync(CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<ReminderRule>());
+
+        public Task<bool> HasBeenSentAsync(Guid invoiceId, Guid ruleId, CancellationToken ct = default)
+            => Task.FromResult(false);
+
+        public Task LogSentAsync(Guid invoiceId, Guid ruleId, CancellationToken ct = default)
+            => Task.CompletedTask;
+    }
+
     private static SettingsController BuildController(
         ISettingsRepository? repo = null,
         IStorageService? storage = null,
@@ -129,9 +157,12 @@ public class BusinessProfileBddTests
         var controller = new SettingsController(
             validator ?? new UpdateProfileRequestValidator(),
             new UpdateInvoicePrefixRequestValidator(),
+            new CreateReminderRuleRequestValidator(),
+            new UpdateReminderRuleRequestValidator(),
             new StubTenantContext(),
             storage  ?? new CapturingStorageService(),
-            repo     ?? new CapturingSettingsRepository());
+            repo     ?? new CapturingSettingsRepository(),
+            new NoopReminderRuleRepository());
 
         var claims = new[] { new Claim("sub", FixedOwnerId.ToString()) };
         controller.ControllerContext = new ControllerContext

@@ -53,6 +53,7 @@ public class HardDeleteGuardTests
     [
         nameof(ISettingsRepository),
         nameof(IDashboardRepository),
+        nameof(IReminderRuleRepository),
     ];
 
     [Fact]

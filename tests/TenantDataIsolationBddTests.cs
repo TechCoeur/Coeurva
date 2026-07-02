@@ -92,6 +92,12 @@ public class TenantDataIsolationBddTests
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
+
+        public Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken ct = default)
+            => Task.FromResult(true);
     }
 
     /// <summary>
@@ -135,6 +141,12 @@ public class TenantDataIsolationBddTests
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
+
+        public Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken ct = default)
+            => Task.FromResult(true);
     }
 
     private static InvoicesController BuildController(
@@ -259,6 +271,12 @@ public class TenantDataIsolationBddTests
             => Task.FromResult(true);
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;
+
+        public Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken ct = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
+
+        public Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken ct = default)
+            => Task.FromResult(true);
     }
 
     // ═════════════════════════════════════════════════════════════════════════

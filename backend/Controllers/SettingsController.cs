@@ -204,7 +204,7 @@ public class SettingsController(
         var tenant = tenantContext.Tenant;
         if (tenant is null) return NotFound();
 
-        var success = await reminderRuleRepository.DeleteAsync(id, tenant.Id, cancellationToken);
+        var success = await reminderRuleRepository.RemoveAsync(id, tenant.Id, cancellationToken);
         return success ? NoContent() : NotFound();
     }
 

@@ -112,6 +112,12 @@ public class SoftDeleteEnforcementBddTests
 
             return Task.CompletedTask;
         }
+
+        public Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken cancellationToken = default)
+            => Task.FromResult(Enumerable.Empty<Invoice>());
+
+        public Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
     }
 
     private sealed class NoopAuditService : IAuditService
