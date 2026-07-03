@@ -24,5 +24,9 @@ public class ContactConfiguration : SoftDeletableEntityConfiguration<Contact>
         builder.Property(e => e.Phone).HasColumnName("phone").HasColumnType("text");
         builder.Property(e => e.GovernmentId).HasColumnName("government_id").HasColumnType("text");
         builder.Property(e => e.BankAccountNumber).HasColumnName("bank_account_number").HasColumnType("text");
+
+        builder.Property(e => e.Address).HasColumnName("address").HasColumnType("text");
+        builder.Property(e => e.Tin).HasColumnName("tin").HasColumnType("text");
+        builder.Property(e => e.Notes).HasColumnName("notes").HasColumnType("text");
     }
 }

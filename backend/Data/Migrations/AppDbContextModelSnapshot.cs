@@ -210,6 +210,10 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
                     b.Property<string>("BankAccountNumber")
                         .HasColumnType("text")
                         .HasColumnName("bank_account_number");
@@ -249,12 +253,20 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("last_name");
 
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
                     b.Property<string>("Phone")
                         .HasColumnType("text")
                         .HasColumnName("phone");
 
                     b.Property<Guid?>("SubAccountId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Tin")
+                        .HasColumnType("text")
+                        .HasColumnName("tin");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")

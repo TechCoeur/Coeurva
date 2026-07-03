@@ -18,6 +18,8 @@ import { InvoiceList } from './pages/invoices/InvoiceList'
 import { InvoiceDetail } from './pages/invoices/InvoiceDetail'
 import { NewInvoice } from './pages/invoices/NewInvoice'
 import { RecurringSchedules } from './pages/invoices/RecurringSchedules'
+import { ClientList } from './pages/clients/ClientList'
+import { ClientDetail } from './pages/clients/ClientDetail'
 import { PayInvoicePage } from './pages/PayInvoicePage'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
@@ -105,6 +107,8 @@ export default function App() {
           <Route path="/invoices/new" element={<NewInvoice />} />
           <Route path="/invoices/recurring" element={<RecurringSchedules />} />
           <Route path="/invoices/:id" element={<InvoiceDetail />} />
+          <Route path="/clients" element={<ClientList />} />
+          <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />

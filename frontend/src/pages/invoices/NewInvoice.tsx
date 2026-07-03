@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
+import { ClientSelector, type SelectableClient } from '../../components/invoices/ClientSelector'
 
 const CURRENCIES = ['PHP', 'USD']
 
@@ -25,12 +26,6 @@ const schema = z.object({
 })
 
 type FormValues = z.infer<typeof schema>
-
-interface Client {
-  id: string
-  name: string
-  email: string | null
-}
 
 interface InvoiceResponse {
   id: string
@@ -99,33 +94,12 @@ export function NewInvoice() {
   const formatMoney = (n: number) =>
     n.toLocaleString('en-PH', { style: 'currency', currency: currency || 'PHP' })
 
-  // ---- Client combobox ----
-  const [clientQuery, setClientQuery] = useState('')
-  const [clientResults, setClientResults] = useState<Client[]>([])
-  const [clientDropdownOpen, setClientDropdownOpen] = useState(false)
-  const [selectedClientName, setSelectedClientName] = useState('')
-  const clientDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // ---- Client selector ----
+  const [selectedClient, setSelectedClient] = useState<SelectableClient | null>(null)
 
-  useEffect(() => {
-    if (clientDebounceRef.current) clearTimeout(clientDebounceRef.current)
-    clientDebounceRef.current = setTimeout(async () => {
-      try {
-        const res = await apiClient.get<Client[]>('/clients', { params: { search: clientQuery } })
-        setClientResults(res.data)
-      } catch {
-        setClientResults([])
-      }
-    }, 300)
-    return () => {
-      if (clientDebounceRef.current) clearTimeout(clientDebounceRef.current)
-    }
-  }, [clientQuery])
-
-  function selectClient(client: Client) {
+  function selectClient(client: SelectableClient) {
     setValue('clientId', client.id, { shouldValidate: true, shouldDirty: true })
-    setSelectedClientName(client.name)
-    setClientQuery(client.name)
-    setClientDropdownOpen(false)
+    setSelectedClient(client)
   }
 
   // ---- Create + autosave ----
@@ -223,52 +197,9 @@ export function NewInvoice() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 160px', gap: 16 }}>
             <div className="field" style={{ position: 'relative' }}>
               <label className="field-label">Client</label>
-              <input
-                type="text"
-                className={`form-input${errors.clientId ? ' input-error' : ''}`}
-                placeholder="Search clients…"
-                value={clientQuery}
-                onChange={e => {
-                  setClientQuery(e.target.value)
-                  setClientDropdownOpen(true)
-                  if (e.target.value !== selectedClientName) {
-                    setValue('clientId', '', { shouldValidate: true })
-                  }
-                }}
-                onFocus={() => setClientDropdownOpen(true)}
-                onBlur={() => setTimeout(() => setClientDropdownOpen(false), 150)}
-              />
+              <ClientSelector value={selectedClient} onClientSelect={selectClient} />
               <input type="hidden" {...register('clientId')} />
               {errors.clientId && <div className="field-error">{errors.clientId.message}</div>}
-              {clientDropdownOpen && clientResults.length > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: '100%',
-                    left: 0,
-                    right: 0,
-                    zIndex: 10,
-                    background: 'var(--surface, #fff)',
-                    border: '1px solid var(--border, #ddd)',
-                    borderRadius: 6,
-                    marginTop: 4,
-                    maxHeight: 220,
-                    overflowY: 'auto',
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                  }}
-                >
-                  {clientResults.map(c => (
-                    <div
-                      key={c.id}
-                      onMouseDown={() => selectClient(c)}
-                      style={{ padding: '8px 12px', cursor: 'pointer' }}
-                    >
-                      <div style={{ fontSize: 13 }}>{c.name}</div>
-                      {c.email && <div style={{ fontSize: 11, color: 'var(--muted)' }}>{c.email}</div>}
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             <div className="field">

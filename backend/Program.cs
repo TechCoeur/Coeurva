@@ -91,6 +91,7 @@ builder.Services.AddSingleton<ICurrencyService, CurrencyService>();
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IInvoiceNumberService, InvoiceNumberService>();
 builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
+builder.Services.AddScoped<IClientRepository, ClientRepository>();
 builder.Services.AddScoped<IRecurringScheduleRepository, RecurringScheduleRepository>();
 builder.Services.AddScoped<IReminderRuleRepository, ReminderRuleRepository>();
 builder.Services.AddScoped<IJournalEntryRepository, JournalEntryRepository>();
