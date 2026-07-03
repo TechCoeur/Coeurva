@@ -85,8 +85,10 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditService>();
 
-// Error logging service — records unhandled exceptions and background job failures
-builder.Services.AddScoped<IErrorLoggingService, ErrorLoggingService>();
+// Error logging service — records unhandled exceptions and background job failures.
+// Singleton (not scoped): it has no per-request state and is consumed directly by
+// singleton BackgroundService/HostedService classes like OverdueInvoiceService.
+builder.Services.AddSingleton<IErrorLoggingService, ErrorLoggingService>();
 
 // Chain hash service + repositories
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();

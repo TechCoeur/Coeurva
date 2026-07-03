@@ -190,6 +190,14 @@ public class InvoiceStatusTrackingBddTests
         public Task SendAsync(EmailMessage message, CancellationToken ct = default) => Task.CompletedTask;
     }
 
+    private sealed class NoopErrorLoggingService : IErrorLoggingService
+    {
+        public Task LogAsync(
+            Guid? tenantId, string errorType, string source, string message,
+            string? stackTrace, int? httpStatus, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
     private sealed class NoopPdfService : IPdfService
     {
         public Task<byte[]> GenerateInvoicePdfAsync(Guid invoiceId, Guid tenantId, CancellationToken cancellationToken = default)
@@ -308,7 +316,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
 
             // When: the background job runs
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
@@ -343,7 +351,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
 
             var status = await conn.ExecuteScalarAsync<string>(
@@ -369,7 +377,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
 
             // Then: the sweep leaves it alone

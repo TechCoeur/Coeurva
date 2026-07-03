@@ -62,6 +62,14 @@ public class PaymentRemindersBddTests
         }
     }
 
+    private sealed class NoopErrorLoggingService : IErrorLoggingService
+    {
+        public Task LogAsync(
+            Guid? tenantId, string errorType, string source, string message,
+            string? stackTrace, int? httpStatus, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
     private sealed class NoopAuditService : IAuditService
     {
         public Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -167,6 +175,7 @@ public class PaymentRemindersBddTests
         services.AddSingleton<ITenantContext>(new StubTenantContext(Guid.NewGuid(), "Unused"));
         services.AddSingleton<IReminderRuleRepository, ReminderRuleRepository>();
         services.AddSingleton<IEmailService>(emails);
+        services.AddSingleton<IErrorLoggingService, NoopErrorLoggingService>();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddLogging();
 

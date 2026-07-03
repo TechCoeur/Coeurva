@@ -61,6 +61,14 @@ public class RecurringInvoicesBddTests
         }
     }
 
+    private sealed class NoopErrorLoggingService : IErrorLoggingService
+    {
+        public Task LogAsync(
+            Guid? tenantId, string errorType, string source, string message,
+            string? stackTrace, int? httpStatus, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
     private sealed class NoopAuditService : IAuditService
     {
         public Task LogAsync(AuditEntry entry, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -157,6 +165,7 @@ public class RecurringInvoicesBddTests
         services.AddSingleton<IInvoiceRepository, InvoiceRepository>();
         services.AddSingleton<IRecurringScheduleRepository, RecurringScheduleRepository>();
         services.AddSingleton<IEmailService>(emails);
+        services.AddSingleton<IErrorLoggingService, NoopErrorLoggingService>();
         services.AddLogging();
 
         var provider = services.BuildServiceProvider();
