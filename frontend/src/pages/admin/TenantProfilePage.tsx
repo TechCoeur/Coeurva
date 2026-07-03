@@ -426,11 +426,10 @@ function OverridePlanModal({ tenantId, session, onClose, onSuccess }: {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const reasonMissing = !reason.trim()
+
   const submit = async () => {
-    if (!reason.trim()) {
-      setError('A reason is required.')
-      return
-    }
+    if (reasonMissing) return
     setLoading(true)
     setError(null)
     try {
@@ -479,13 +478,15 @@ function OverridePlanModal({ tenantId, session, onClose, onSuccess }: {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Reason (required)</label>
+            <label htmlFor="override-plan-reason" style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Reason (required)</label>
             <textarea
+              id="override-plan-reason"
               value={reason}
               onChange={e => setReason(e.target.value)}
               rows={3}
               style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
             />
+            {reasonMissing && <div style={{ fontSize: 11, color: '#b91c1c' }}>A reason is required.</div>}
           </div>
 
           <div style={{ fontSize: 11, color: '#94a3b8' }}>
@@ -496,7 +497,7 @@ function OverridePlanModal({ tenantId, session, onClose, onSuccess }: {
 
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
             <button onClick={onClose} style={btnSecondaryStyle} disabled={loading}>Cancel</button>
-            <button onClick={submit} style={btnPrimaryStyle} disabled={loading}>
+            <button onClick={submit} style={btnPrimaryStyle} disabled={loading || reasonMissing}>
               {loading ? 'Applying…' : 'Confirm'}
             </button>
           </div>
@@ -518,11 +519,10 @@ function SuspendReinstateModal({ tenantId, session, mode, onClose, onSuccess }: 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const reasonMissing = mode === 'suspend' && !reason.trim()
+
   const submit = async () => {
-    if (mode === 'suspend' && !reason.trim()) {
-      setError('A reason is required.')
-      return
-    }
+    if (reasonMissing) return
     setLoading(true)
     setError(null)
     try {
@@ -556,15 +556,17 @@ function SuspendReinstateModal({ tenantId, session, mode, onClose, onSuccess }: 
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+            <label htmlFor="suspend-reinstate-reason" style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
               Reason {mode === 'suspend' ? '(required)' : '(optional)'}
             </label>
             <textarea
+              id="suspend-reinstate-reason"
               value={reason}
               onChange={e => setReason(e.target.value)}
               rows={3}
               style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
             />
+            {reasonMissing && <div style={{ fontSize: 11, color: '#b91c1c' }}>A reason is required.</div>}
           </div>
 
           <div style={{ fontSize: 11, color: '#94a3b8' }}>
@@ -578,7 +580,7 @@ function SuspendReinstateModal({ tenantId, session, mode, onClose, onSuccess }: 
             <button
               onClick={submit}
               style={mode === 'suspend' ? btnDangerStyle : btnPrimaryStyle}
-              disabled={loading}
+              disabled={loading || reasonMissing}
             >
               {loading ? 'Working…' : 'Confirm'}
             </button>

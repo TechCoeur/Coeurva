@@ -128,8 +128,8 @@ public record ResolveTicketRequest(
     string PlanTier);
 
 public record PlanOverrideRequest(
-    string NewPlan,
-    DateTime? ExpiresAt,
+    [property: JsonPropertyName("new_plan")] string NewPlan,
+    [property: JsonPropertyName("expires_at")] DateTime? ExpiresAt,
     string Reason);
 
 public record SuspendTenantRequest(string Reason);
