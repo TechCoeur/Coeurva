@@ -178,7 +178,9 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
         var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
         await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
 
-        var inviteEmail = $"qa-invite-{suffix}@techcoeur.com";
+        // Uses a real, deliverable inbox (with a unique plus-address per run) since this
+        // scenario triggers an actual Supabase invite email — a fake address would bounce.
+        var inviteEmail = $"support+qa-invite-{suffix}@techcoeur.com";
         Guid? newUserId = null;
 
         try
