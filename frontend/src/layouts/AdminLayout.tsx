@@ -65,8 +65,11 @@ const navItems: NavItem[] = [
       </svg>
     ),
   },
+]
+
+const portalAdminNavItems: NavItem[] = [
   {
-    to: '/admin/users',
+    to: '/admin/portal-users',
     label: 'Portal Users',
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -154,6 +157,20 @@ export function AdminLayout() {
               )}
             </NavLink>
           ))}
+
+          <div className="admin-nav-group">
+            <div className="admin-nav-group-label">PORTAL ADMIN</div>
+            {portalAdminNavItems.map(({ to, label, icon }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) => `admin-nav-item${isActive ? ' active' : ''}`}
+              >
+                {icon}
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </div>
         </nav>
 
         {/* Footer */}

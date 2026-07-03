@@ -42,6 +42,7 @@ import { RemindersSettingsPage } from './pages/settings/Reminders'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { OnboardCancelPage } from './pages/OnboardCancelPage'
 import { OnboardWrongInfoPage } from './pages/OnboardWrongInfoPage'
+import { PortalUsersPage } from './pages/admin/PortalUsersPage'
 import { OnboardingTicketsPage } from './pages/admin/OnboardingTicketsPage'
 import { OnboardingTicketDetailPage } from './pages/admin/OnboardingTicketDetailPage'
 import { OnboardingPendingPage } from './pages/admin/OnboardingPendingPage'
@@ -74,7 +75,7 @@ export default function App() {
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
           <Route path="errors" element={<AdminDashboardPage />} />
           <Route path="activity" element={<AdminDashboardPage />} />
-          <Route path="users" element={<AdminDashboardPage />} />
+          <Route path="portal-users" element={<PortalUsersPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
           <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
           <Route path="onboarding-pending" element={<OnboardingPendingPage />} />

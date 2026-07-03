@@ -117,6 +117,7 @@ builder.Services.AddHttpClient<JoinController>();
 builder.Services.AddHttpClient<TeamController>();
 builder.Services.AddHttpClient<AdminTenantsController>();
 builder.Services.AddHttpClient<OnboardingActionsController>();
+builder.Services.AddHttpClient<Coeurva.Api.Controllers.Admin.AdminPortalUsersController>();
 
 // OAuth tenant service — resolves or creates the tenant for OAuth sign-ins
 builder.Services.AddScoped<IOAuthTenantService, OAuthTenantService>();

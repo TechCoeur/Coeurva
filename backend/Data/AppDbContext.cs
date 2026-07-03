@@ -29,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<BackgroundJobLog> BackgroundJobLogs => Set<BackgroundJobLog>();
     public DbSet<PlatformIncident> PlatformIncidents => Set<PlatformIncident>();
     public DbSet<HealthSnapshot> HealthSnapshots => Set<HealthSnapshot>();
+    public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

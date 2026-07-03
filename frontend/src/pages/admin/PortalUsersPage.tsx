@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react'
+import { useAdminAuth } from '../../contexts/AdminAuthContext'
+import { InvitePortalUserModal } from '../../components/admin/InvitePortalUserModal'
+
+interface PortalUser {
+  id: string
+  fullName: string
+  email: string
+  portalRole: 'admin' | 'support_agent'
+  isActive: boolean
+  lastLoginAt: string | null
+  createdAt: string
+  createdByName: string | null
+}
+
+function SkeletonRow() {
+  return (
+    <tr className="admin-table-row">
+      {[160, 180, 100, 90, 110, 110, 90].map((w, i) => (
+        <td key={i} className="admin-table-cell"><div className="admin-skeleton" style={{ width: w }} /></td>
+      ))}
+    </tr>
+  )
+}
+
+export function PortalUsersPage() {
+  const { session } = useAdminAuth()
+  const [users, setUsers] = useState<PortalUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [showInvite, setShowInvite] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const load = () => {
+    if (!session) return
+    setLoading(true)
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/portal-users`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then(r => r.ok ? r.json() : [])
+      .then(setUsers)
+      .catch(() => setUsers([]))
+      .finally(() => setLoading(false))
+  }
+
+  useEffect(load, [session])
+
+  const currentUserId = session?.user.id
+  const me = users.find(u => u.id === currentUserId)
+  const isAdmin = me?.portalRole === 'admin'
+
+  const fmt = (iso: string | null) =>
+    iso ? new Date(iso).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
+
+  const toggleStatus = async (user: PortalUser) => {
+    if (!session) return
+    setBusyId(user.id)
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/portal-users/${user.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ isActive: !user.isActive }),
+      })
+      if (res.ok) load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 24 }}>
+        <div>
+          <h1 className="text-xl font-semibold text-[#1C2A4A] font-['Quicksand'] mb-1">Portal Users</h1>
+          <p className="text-sm text-slate-500">TechCoeur staff with access to this Support Portal.</p>
+        </div>
+        {isAdmin && (
+          <button className="admin-onboard-btn" onClick={() => setShowInvite(true)}>
+            + Invite Agent
+          </button>
+        )}
+      </div>
+
+      <div className="admin-table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th className="admin-table-th">Agent</th>
+              <th className="admin-table-th">Email</th>
+              <th className="admin-table-th">Role</th>
+              <th className="admin-table-th">Status</th>
+              <th className="admin-table-th">Last Login</th>
+              <th className="admin-table-th">Added</th>
+              {isAdmin && <th className="admin-table-th">Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} />)
+            ) : users.length === 0 ? (
+              <tr>
+                <td colSpan={isAdmin ? 7 : 6} className="admin-table-empty">No portal users found.</td>
+              </tr>
+            ) : (
+              users.map(u => {
+                const isSelf = u.id === currentUserId
+                return (
+                  <tr key={u.id} className="admin-table-row" style={u.isActive ? undefined : { opacity: 0.6 }}>
+                    <td className="admin-table-cell admin-table-cell--name">
+                      {u.fullName}{isSelf && <span style={{ marginLeft: 6, color: '#94a3b8', fontWeight: 400 }}>(You)</span>}
+                    </td>
+                    <td className="admin-table-cell">{u.email}</td>
+                    <td className="admin-table-cell">
+                      <span
+                        className="admin-role-badge"
+                        style={u.portalRole === 'admin'
+                          ? { background: 'rgba(28,42,74,0.12)', color: '#1C2A4A' }
+                          : { background: 'rgba(217,119,6,0.15)', color: '#D97706' }}
+                      >
+                        {u.portalRole === 'admin' ? 'Admin' : 'Support Agent'}
+                      </span>
+                    </td>
+                    <td className="admin-table-cell">
+                      <span className={`admin-status-badge admin-status-badge--${u.isActive ? 'active' : 'suspended'}`}>
+                        {u.isActive ? 'Active' : 'Suspended'}
+                      </span>
+                    </td>
+                    <td className="admin-table-cell">{fmt(u.lastLoginAt)}</td>
+                    <td className="admin-table-cell">{fmt(u.createdAt)}</td>
+                    {isAdmin && (
+                      <td className="admin-table-cell">
+                        {!isSelf && (
+                          <button
+                            className="admin-modal-btn admin-modal-btn--ghost"
+                            style={{ padding: '4px 10px', fontSize: 12 }}
+                            disabled={busyId === u.id}
+                            onClick={() => toggleStatus(u)}
+                          >
+                            {u.isActive ? 'Suspend' : 'Reinstate'}
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                )
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {showInvite && (
+        <InvitePortalUserModal onClose={() => setShowInvite(false)} onSuccess={load} />
+      )}
+    </div>
+  )
+}
