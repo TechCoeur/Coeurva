@@ -1993,6 +1993,21 @@ body {
 .health-dot--degraded    { background: #d97706; box-shadow: 0 0 0 3px rgba(217,119,6,0.15); }
 .health-dot--unreachable { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,0.15); }
 
+.health-status-counts { font-weight: 500; opacity: 0.85; }
+
+.health-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.health-badge--healthy     { background: #f0fdf4; color: #15803d; }
+.health-badge--degraded    { background: #fff8f0; color: #b45309; }
+.health-badge--unreachable { background: #fef2f2; color: #b91c1c; }
+
+.health-service-checked { font-size: 11px; color: #94a3b8; margin-top: 10px; }
+
 .health-metric-row {
   display: flex;
   align-items: center;

@@ -304,7 +304,7 @@ public class AdminHealthController(
                 SELECT occurred_at, service, severity, description, duration_minutes, resolved_at
                 FROM public.platform_incidents
                 ORDER BY occurred_at DESC
-                LIMIT 20
+                LIMIT 10
                 """,
                 cancellationToken: cancellationToken));
 

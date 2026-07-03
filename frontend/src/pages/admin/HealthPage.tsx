@@ -56,11 +56,26 @@ interface HealthData {
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  operational: 'Operational', degraded: 'Degraded', outage: 'Outage',
+  operational: 'All Systems Operational', degraded: 'Degraded', outage: 'Outage',
+}
+
+const SERVICE_STATUS_LABEL: Record<string, string> = {
+  healthy: 'Healthy', degraded: 'Degraded', unreachable: 'Outage',
 }
 
 function ServiceDot({ status }: { status: string }) {
   return <span className={`health-dot health-dot--${status}`} />
+}
+
+function ServiceBadge({ status }: { status: string }) {
+  return <span className={`health-badge health-badge--${status}`}>{SERVICE_STATUS_LABEL[status] ?? status}</span>
+}
+
+function timeAgo(iso: string) {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000))
+  if (s < 60) return 'just now'
+  const m = Math.floor(s / 60)
+  return `${m} min ago`
 }
 
 function Sparkline({ points, color = '#14408C' }: { points: number[]; color?: string }) {
@@ -129,6 +144,10 @@ export function HealthPage() {
   const fmt = (iso: string) =>
     new Date(iso).toLocaleString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+  const healthyCount  = data?.services.filter(s => s.status === 'healthy').length ?? 0
+  const degradedCount = data?.services.filter(s => s.status === 'degraded').length ?? 0
+  const outageCount   = data?.services.filter(s => s.status === 'unreachable').length ?? 0
+
   return (
     <div className="dash-page">
       <div className="dash-topbar">
@@ -150,7 +169,12 @@ export function HealthPage() {
 
       {!loading && data && (
         <div className={`dash-health-banner dash-health-banner--${data.overallStatus}`}>
-          <span>{STATUS_LABEL[data.overallStatus]}</span>
+          <span>
+            {STATUS_LABEL[data.overallStatus]}
+            <span className="health-status-counts">
+              {' '}— {healthyCount} healthy, {degradedCount} degraded, {outageCount} outage
+            </span>
+          </span>
           <span className="dash-health-banner-link">Checked at {fmt(data.checkedAt)}</span>
         </div>
       )}
@@ -174,6 +198,7 @@ export function HealthPage() {
                 <div className="health-service-header">
                   <ServiceDot status={svc.status} />
                   <span className="health-service-name">{svc.name}</span>
+                  <ServiceBadge status={svc.status} />
                 </div>
                 {svc.metrics.map(m => (
                   <div key={m.key} className="health-metric-row">
@@ -181,6 +206,7 @@ export function HealthPage() {
                     <span className="health-metric-value">{m.value}</span>
                   </div>
                 ))}
+                <div className="health-service-checked">Last checked {timeAgo(svc.checkedAt)}</div>
               </div>
             ))
           )}
