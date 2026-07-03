@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
+import { useToast } from '../../contexts/ToastContext'
 import { InvitePortalUserModal } from '../../components/admin/InvitePortalUserModal'
 
 interface PortalUser {
@@ -25,6 +26,7 @@ function SkeletonRow() {
 
 export function PortalUsersPage() {
   const { session } = useAdminAuth()
+  const toast = useToast()
   const [users, setUsers] = useState<PortalUser[]>([])
   const [loading, setLoading] = useState(true)
   const [showInvite, setShowInvite] = useState(false)
@@ -61,6 +63,25 @@ export function PortalUsersPage() {
         body: JSON.stringify({ isActive: !user.isActive }),
       })
       if (res.ok) load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const resendInvite = async (user: PortalUser) => {
+    if (!session) return
+    setBusyId(user.id)
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/portal-users/${user.id}/resend-invite`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      })
+      if (res.ok) {
+        toast.success(`Invite resent to ${user.email}`)
+      } else {
+        const data = await res.json().catch(() => ({}))
+        toast.error(data.error ?? 'Could not resend invite.')
+      }
     } finally {
       setBusyId(null)
     }
@@ -103,6 +124,8 @@ export function PortalUsersPage() {
             ) : (
               users.map(u => {
                 const isSelf = u.id === currentUserId
+                const isPending = !u.isActive && !u.lastLoginAt
+                const status = u.isActive ? 'active' : isPending ? 'pending' : 'suspended'
                 return (
                   <tr key={u.id} className="admin-table-row" style={u.isActive ? undefined : { opacity: 0.6 }}>
                     <td className="admin-table-cell admin-table-cell--name">
@@ -120,15 +143,28 @@ export function PortalUsersPage() {
                       </span>
                     </td>
                     <td className="admin-table-cell">
-                      <span className={`admin-status-badge admin-status-badge--${u.isActive ? 'active' : 'suspended'}`}>
-                        {u.isActive ? 'Active' : 'Suspended'}
+                      <span
+                        className={`admin-status-badge admin-status-badge--${status}`}
+                        style={isPending ? { background: 'rgba(37,99,235,0.12)', color: '#2563EB' } : undefined}
+                      >
+                        {status === 'active' ? 'Active' : status === 'pending' ? 'Pending' : 'Suspended'}
                       </span>
                     </td>
                     <td className="admin-table-cell">{fmt(u.lastLoginAt)}</td>
                     <td className="admin-table-cell">{fmt(u.createdAt)}</td>
                     {isAdmin && (
-                      <td className="admin-table-cell">
-                        {!isSelf && (
+                      <td className="admin-table-cell" style={{ display: 'flex', gap: 8 }}>
+                        {isPending && (
+                          <button
+                            className="admin-modal-btn admin-modal-btn--ghost"
+                            style={{ padding: '4px 10px', fontSize: 12 }}
+                            disabled={busyId === u.id}
+                            onClick={() => resendInvite(u)}
+                          >
+                            Resend Invite
+                          </button>
+                        )}
+                        {!isSelf && !isPending && (
                           <button
                             className="admin-modal-btn admin-modal-btn--ghost"
                             style={{ padding: '4px 10px', fontSize: 12 }}

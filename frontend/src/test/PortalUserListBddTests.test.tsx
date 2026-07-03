@@ -39,6 +39,10 @@ vi.mock('../contexts/AdminAuthContext', () => ({
   useAdminAuth: mockUseAdminAuth,
 }))
 
+vi.mock('../contexts/ToastContext', () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+}))
+
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
 const ADMIN_ID = 'admin-user-001'
@@ -72,7 +76,7 @@ const BASE_USERS = [
     email: 'ana@techcoeur.com',
     portalRole: 'support_agent',
     isActive: false,
-    lastLoginAt: null,
+    lastLoginAt: '2026-04-01T00:00:00Z',
     createdAt: '2026-03-01T00:00:00Z',
     createdByName: 'Maria Santos',
   },
