@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { InvitePortalUserModal } from '../../components/admin/InvitePortalUserModal'
@@ -31,6 +32,7 @@ function SkeletonRow() {
 export function PortalUsersPage() {
   const { session } = useAdminAuth()
   const toast = useToast()
+  const navigate = useNavigate()
   const [users, setUsers] = useState<PortalUser[]>([])
   const [loading, setLoading] = useState(true)
   const [showInvite, setShowInvite] = useState(false)
@@ -118,7 +120,12 @@ export function PortalUsersPage() {
                 const isPending = !u.isActive && !u.lastLoginAt
                 const status = u.isActive ? 'active' : isPending ? 'pending' : 'suspended'
                 return (
-                  <tr key={u.id} className="admin-table-row" style={u.isActive ? undefined : { opacity: 0.6 }}>
+                  <tr
+                    key={u.id}
+                    className="admin-table-row"
+                    style={{ cursor: 'pointer', ...(u.isActive ? undefined : { opacity: 0.6 }) }}
+                    onClick={() => navigate(`/admin/portal-users/${u.id}`)}
+                  >
                     <td className="admin-table-cell admin-table-cell--name">
                       {u.fullName}{isSelf && <span style={{ marginLeft: 6, color: '#94a3b8', fontWeight: 400 }}>(You)</span>}
                     </td>
@@ -144,7 +151,7 @@ export function PortalUsersPage() {
                     <td className="admin-table-cell">{fmt(u.lastLoginAt)}</td>
                     <td className="admin-table-cell">{fmt(u.createdAt)}</td>
                     {isAdmin && (
-                      <td className="admin-table-cell">
+                      <td className="admin-table-cell" onClick={e => e.stopPropagation()}>
                         <div style={{ display: 'flex', gap: 8 }}>
                           {isPending && (
                             <button

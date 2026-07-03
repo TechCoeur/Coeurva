@@ -27,6 +27,22 @@ public record PortalUserResult(
 public record InvitePortalUserRequest(string FullName, string Email, string PortalRole);
 public record SuspendPortalUserRequest(string Reason);
 
+public record AgentActivityEntry(
+    DateTime PerformedAt,
+    string Action,
+    string EntityType,
+    Guid EntityId,
+    Guid? TenantId,
+    string? TenantName,
+    string? OldValue,
+    string? NewValue);
+
+public record AgentActivitySummary(
+    int TotalActions,
+    int PlanOverrides,
+    int Suspensions,
+    DateTime? LastActiveAt);
+
 [ApiController]
 [Route("api/admin/portal-users")]
 [Authorize(Policy = Policies.AdminOnly)]
@@ -71,6 +87,184 @@ public class AdminPortalUsersController(
             """);
 
         return Ok(results);
+    }
+
+    // GET /api/admin/portal-users/{id}
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Get(Guid id)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var result = await conn.QuerySingleOrDefaultAsync<PortalUserResult>(
+            """
+            SELECT
+                u.id                AS Id,
+                u.full_name         AS FullName,
+                u.email             AS Email,
+                u.portal_role       AS PortalRole,
+                u.is_active         AS IsActive,
+                u.last_login_at     AS LastLoginAt,
+                u.created_at        AS CreatedAt,
+                creator.full_name   AS CreatedByName,
+                u.suspension_reason AS SuspensionReason,
+                u.suspended_at      AS SuspendedAt
+            FROM public.admin_users u
+            LEFT JOIN public.admin_users creator ON creator.id = u.created_by
+            WHERE u.id = @Id
+            """,
+            new { Id = id });
+
+        if (result is null)
+            return NotFound();
+
+        return Ok(result);
+    }
+
+    // GET /api/admin/portal-users/{id}/activity
+    [HttpGet("{id:guid}/activity")]
+    public async Task<IActionResult> GetActivity(
+        Guid id,
+        [FromQuery] string? action = null,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        if (pageSize > 200) pageSize = 200;
+        var offset = (page - 1) * pageSize;
+
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.admin_users WHERE id = @Id)",
+            new { Id = id });
+
+        if (!exists)
+            return NotFound(new { error = "Portal user not found." });
+
+        var filterParams = new
+        {
+            UserId = id,
+            Action = action,
+            FromDate = fromDate,
+            ToDate = toDate,
+            PageSize = pageSize,
+            Offset = offset,
+        };
+
+        const string whereClause = """
+            WHERE al.user_id = @UserId
+              AND (@Action::varchar     IS NULL OR al.action      = @Action)
+              AND (@FromDate::timestamptz IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate::timestamptz   IS NULL OR al.created_at <= @ToDate)
+            """;
+
+        var totalCount = await conn.ExecuteScalarAsync<int>(
+            $"SELECT COUNT(*) FROM public.audit_logs al {whereClause}",
+            filterParams);
+
+        var entries = await conn.QueryAsync<AgentActivityEntry>(
+            $"""
+            SELECT
+                al.created_at       AS PerformedAt,
+                al.action           AS Action,
+                al.entity_type      AS EntityType,
+                al.entity_id        AS EntityId,
+                al.tenant_id        AS TenantId,
+                t.business_name     AS TenantName,
+                al.before_snapshot  AS OldValue,
+                al.after_snapshot   AS NewValue
+            FROM public.audit_logs al
+            LEFT JOIN public.tenants t ON t.id = al.tenant_id
+            {whereClause}
+            ORDER BY al.created_at DESC
+            LIMIT @PageSize OFFSET @Offset
+            """,
+            filterParams);
+
+        var summary = await conn.QuerySingleAsync<AgentActivitySummary>(
+            """
+            SELECT
+                COUNT(*)                                                          AS TotalActions,
+                COUNT(*) FILTER (WHERE action = 'PLAN_OVERRIDE')                   AS PlanOverrides,
+                COUNT(*) FILTER (WHERE action IN ('PORTAL_USER_SUSPENDED', 'TENANT_SUSPENDED')) AS Suspensions,
+                MAX(created_at)                                                    AS LastActiveAt
+            FROM public.audit_logs
+            WHERE user_id = @UserId
+            """,
+            new { UserId = id });
+
+        return Ok(new { totalCount, page, pageSize, entries, summary });
+    }
+
+    // GET /api/admin/portal-users/{id}/activity/export
+    [HttpGet("{id:guid}/activity/export")]
+    public async Task<IActionResult> ExportActivity(
+        Guid id,
+        [FromQuery] string? action = null,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.admin_users WHERE id = @Id)",
+            new { Id = id });
+
+        if (!exists)
+            return NotFound(new { error = "Portal user not found." });
+
+        const string whereClause = """
+            WHERE al.user_id = @UserId
+              AND (@Action::varchar     IS NULL OR al.action      = @Action)
+              AND (@FromDate::timestamptz IS NULL OR al.created_at >= @FromDate)
+              AND (@ToDate::timestamptz   IS NULL OR al.created_at <= @ToDate)
+            """;
+
+        var entries = await conn.QueryAsync<AgentActivityEntry>(
+            $"""
+            SELECT
+                al.created_at       AS PerformedAt,
+                al.action           AS Action,
+                al.entity_type      AS EntityType,
+                al.entity_id        AS EntityId,
+                al.tenant_id        AS TenantId,
+                t.business_name     AS TenantName,
+                al.before_snapshot  AS OldValue,
+                al.after_snapshot   AS NewValue
+            FROM public.audit_logs al
+            LEFT JOIN public.tenants t ON t.id = al.tenant_id
+            {whereClause}
+            ORDER BY al.created_at DESC
+            """,
+            new { UserId = id, Action = action, FromDate = fromDate, ToDate = toDate });
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Timestamp (UTC),Action,Entity Type,Entity ID,Tenant,Old Value,New Value");
+
+        foreach (var e in entries)
+        {
+            sb.AppendLine(string.Join(',', [
+                CsvEscape(e.PerformedAt.ToString("yyyy-MM-dd HH:mm:ss")),
+                CsvEscape(e.Action),
+                CsvEscape(e.EntityType),
+                CsvEscape(e.EntityId.ToString()),
+                CsvEscape(e.TenantName ?? ""),
+                CsvEscape(e.OldValue ?? ""),
+                CsvEscape(e.NewValue ?? ""),
+            ]));
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+        var filename = $"agent-activity-{id}-{DateTime.UtcNow:yyyyMMdd}.csv";
+        return File(bytes, "text/csv", filename);
+    }
+
+    private static string CsvEscape(string value)
+    {
+        if (value.Contains(',') || value.Contains('"') || value.Contains('\n'))
+            return '"' + value.Replace("\"", "\"\"") + '"';
+        return value;
     }
 
     // POST /api/admin/portal-users

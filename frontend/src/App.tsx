@@ -7,6 +7,7 @@ import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { HealthPage } from './pages/admin/HealthPage'
 import { TenantsPage } from './pages/admin/TenantsPage'
 import { TenantProfilePage } from './pages/admin/TenantProfilePage'
+import { AgentDetailPage } from './pages/admin/AgentDetailPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { OnboardingPage } from './pages/OnboardingPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="errors" element={<AdminDashboardPage />} />
           <Route path="activity" element={<AdminDashboardPage />} />
           <Route path="portal-users" element={<PortalUsersPage />} />
+          <Route path="portal-users/:userId" element={<AgentDetailPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
           <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
           <Route path="onboarding-pending" element={<OnboardingPendingPage />} />
