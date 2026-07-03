@@ -109,26 +109,28 @@ function stubAdminSession() {
 }
 
 /**
- * Stubs both the profile fetch and the users fetch in order.
- * The profile page always calls the profile endpoint first; the Users tab
- * triggers a second fetch when activated.
+ * Stubs the profile, errors (fired eagerly by the always-mounted Overview
+ * tab's ErrorsSection), and users endpoints by URL rather than call order —
+ * the Overview tab's own fetch can otherwise consume a response meant for
+ * the Users tab if matched positionally.
  */
 function mockFetches(users = ALL_USERS) {
-  const fetchSpy = vi.spyOn(globalThis, 'fetch')
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input)
 
-  fetchSpy.mockResolvedValueOnce(
-    new Response(
+    if (url.includes('/users')) {
+      return new Response(JSON.stringify(users), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    if (url.includes('/errors')) {
+      return new Response(JSON.stringify({ count: 0, errors: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+    return new Response(
       JSON.stringify({ profile: BASE_PROFILE, planHistory: [], recentBilling: [] }),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
-    ),
-  )
+    )
+  })
 
-  fetchSpy.mockResolvedValueOnce(
-    new Response(
-      JSON.stringify(users),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    ),
-  )
+  return fetchSpy
 }
 
 async function renderAndOpenUsersTab() {

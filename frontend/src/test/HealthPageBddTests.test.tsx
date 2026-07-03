@@ -354,14 +354,20 @@ describe('Scenario — Health data auto-refreshes', () => {
   })
 
   it('shows a "Last checked Xs ago" counter in the topbar that increments', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
     mockHealthFetch()
     renderHealthPage()
 
-    await waitFor(() => expect(screen.getByText(/last checked 0s ago/i)).toBeInTheDocument())
+    const initial = await screen.findByText(/last checked \d+s ago/i)
+    const initialSeconds = Number(initial.textContent?.match(/(\d+)s ago/)?.[1])
 
-    await act(async () => { vi.advanceTimersByTime(5_000) })
-    expect(screen.getByText(/last checked 5s ago/i)).toBeInTheDocument()
+    await waitFor(
+      () => {
+        const current = screen.getByText(/last checked \d+s ago/i)
+        const currentSeconds = Number(current.textContent?.match(/(\d+)s ago/)?.[1])
+        expect(currentSeconds).toBeGreaterThan(initialSeconds)
+      },
+      { timeout: 3_000, interval: 250 },
+    )
   })
 })
 

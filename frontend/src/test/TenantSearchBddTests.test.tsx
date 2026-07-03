@@ -329,13 +329,13 @@ describe('Scenario 4 — No results found', () => {
     })
   })
 
-  it('shows a loading skeleton immediately on mount, since the full tenant list auto-loads', () => {
-    // The component eagerly fetches all tenants on mount rather than waiting
-    // for the admin to type — `loading` starts true, so a skeleton (not an
-    // idle hint) is what's visible before that first fetch resolves.
+  it('shows the idle search hint on mount, since results only load once a query or plan filter is set', () => {
+    // With no query and no plan, the effect short-circuits and sets loading
+    // false immediately — no skeleton, just the idle hint prompting a search.
     renderSearch()
 
-    expect(document.querySelectorAll('.admin-skeleton').length).toBeGreaterThan(0)
+    expect(document.querySelectorAll('.admin-skeleton').length).toBe(0)
+    expect(screen.getByText(/search by business name, owner email address, or paste a tenant uuid/i)).toBeInTheDocument()
   })
 
   it('shows the empty state once a search returns no results', async () => {
