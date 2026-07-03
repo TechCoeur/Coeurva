@@ -28,7 +28,7 @@
  *   And an admin can click "Resend Invite" to resend the invite email
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { InvitePortalUserModal } from '../components/admin/InvitePortalUserModal'
 import { PortalUsersPage } from '../pages/admin/PortalUsersPage'
@@ -184,8 +184,9 @@ describe('Scenario — Pending agents show a "Pending" badge with a Resend Invit
     })
 
     expect(screen.getByText('Pending')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /resend invite/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^suspend$/i })).not.toBeInTheDocument()
+    const pendingRow = screen.getByText('New Agent').closest('tr')!
+    expect(within(pendingRow).getByRole('button', { name: /resend invite/i })).toBeInTheDocument()
+    expect(within(pendingRow).queryByRole('button', { name: /^suspend$/i })).not.toBeInTheDocument()
   })
 
   it('resends the invite and shows a success toast when clicked', async () => {

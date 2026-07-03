@@ -235,7 +235,7 @@ describe('Scenario — Only portal admins see the Invite and Suspend controls', 
       expect(screen.getByText('Actions')).toBeInTheDocument()
     })
 
-    expect(screen.getByRole('button', { name: /suspend/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /suspend/i }).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: /reinstate/i })).toBeInTheDocument()
   })
 })

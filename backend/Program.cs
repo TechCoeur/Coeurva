@@ -354,6 +354,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.UseAuthentication();
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<RoleMiddleware>();
+app.UseMiddleware<AdminActiveGuardMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseAuthorization();
 

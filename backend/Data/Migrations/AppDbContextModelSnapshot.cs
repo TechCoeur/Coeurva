@@ -68,6 +68,14 @@ namespace Coeurva.Api.Data.Migrations
                         .HasDefaultValue("support_agent")
                         .HasColumnName("portal_role");
 
+                    b.Property<DateTime?>("SuspendedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("suspended_at");
+
+                    b.Property<string>("SuspensionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("suspension_reason");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatedBy");

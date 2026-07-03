@@ -18,6 +18,8 @@ public class AdminUserConfiguration : IEntityTypeConfiguration<AdminUser>
         entity.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
         entity.Property(e => e.CreatedAt).HasColumnName("created_at").HasDefaultValueSql("now()");
         entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+        entity.Property(e => e.SuspensionReason).HasColumnName("suspension_reason");
+        entity.Property(e => e.SuspendedAt).HasColumnName("suspended_at");
 
         entity.HasOne<AdminUser>()
             .WithMany()

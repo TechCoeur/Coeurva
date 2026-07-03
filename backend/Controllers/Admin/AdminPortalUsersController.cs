@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
@@ -19,10 +20,12 @@ public record PortalUserResult(
     bool IsActive,
     DateTime? LastLoginAt,
     DateTime CreatedAt,
-    string? CreatedByName);
+    string? CreatedByName,
+    string? SuspensionReason,
+    DateTime? SuspendedAt);
 
 public record InvitePortalUserRequest(string FullName, string Email, string PortalRole);
-public record SetPortalUserStatusRequest(bool IsActive);
+public record SuspendPortalUserRequest(string Reason);
 
 [ApiController]
 [Route("api/admin/portal-users")]
@@ -34,6 +37,12 @@ public class AdminPortalUsersController(
     IAuditService auditService,
     ILogger<AdminPortalUsersController> logger) : ControllerBase
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
     private Guid CurrentUserId =>
         Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")!.Value);
 
@@ -53,7 +62,9 @@ public class AdminPortalUsersController(
                 u.is_active         AS IsActive,
                 u.last_login_at     AS LastLoginAt,
                 u.created_at        AS CreatedAt,
-                creator.full_name   AS CreatedByName
+                creator.full_name   AS CreatedByName,
+                u.suspension_reason AS SuspensionReason,
+                u.suspended_at      AS SuspendedAt
             FROM public.admin_users u
             LEFT JOIN public.admin_users creator ON creator.id = u.created_by
             ORDER BY u.created_at ASC
@@ -170,12 +181,15 @@ public class AdminPortalUsersController(
         return Guid.Parse(doc.RootElement.GetProperty("id").GetString()!);
     }
 
-    // PATCH /api/admin/portal-users/{id}/status
-    [HttpPatch("{id:guid}/status")]
-    public async Task<IActionResult> SetStatus(Guid id, [FromBody] SetPortalUserStatusRequest request)
+    // POST /api/admin/portal-users/{id}/suspend
+    [HttpPost("{id:guid}/suspend")]
+    public async Task<IActionResult> Suspend(Guid id, [FromBody] SuspendPortalUserRequest request, CancellationToken ct)
     {
         if (id == CurrentUserId)
-            return BadRequest(new { error = "You cannot change your own status." });
+            return BadRequest(new { error = "You cannot suspend your own account." });
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { error = "A reason is required to suspend an agent." });
 
         using var conn = dapperContext.CreateConnection();
 
@@ -186,12 +200,116 @@ public class AdminPortalUsersController(
         if (actingRole != "admin")
             return Forbid();
 
+        var target = await conn.QuerySingleOrDefaultAsync<bool?>(
+            "SELECT is_active FROM public.admin_users WHERE id = @Id",
+            new { Id = id });
+
+        if (target is null)
+            return NotFound();
+
         var rows = await conn.ExecuteAsync(
-            "UPDATE public.admin_users SET is_active = @IsActive WHERE id = @Id",
-            new { request.IsActive, Id = id });
+            """
+            UPDATE public.admin_users
+            SET is_active = false, suspension_reason = @Reason, suspended_at = now()
+            WHERE id = @Id
+            """,
+            new { request.Reason, Id = id });
 
         if (rows == 0) return NotFound();
 
-        return NoContent();
+        var supabaseUrl    = configuration["SUPABASE_URL"]
+            ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
+        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"]
+            ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+
+        await SignOutSupabaseUserAsync(supabaseUrl, serviceRoleKey, id, ct);
+        await SetTechcoeurAdminClaimAsync(supabaseUrl, serviceRoleKey, id, grant: false, ct);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action: "PORTAL_USER_SUSPENDED",
+            EntityType: "PortalUser",
+            EntityId: id,
+            BeforeSnapshot: new { IsActive = target.Value },
+            AfterSnapshot: new { IsActive = false, request.Reason }), ct);
+
+        return Ok();
+    }
+
+    // POST /api/admin/portal-users/{id}/reinstate
+    [HttpPost("{id:guid}/reinstate")]
+    public async Task<IActionResult> Reinstate(Guid id, CancellationToken ct)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var actingRole = await conn.QuerySingleOrDefaultAsync<string>(
+            "SELECT portal_role FROM public.admin_users WHERE id = @Id",
+            new { Id = CurrentUserId });
+
+        if (actingRole != "admin")
+            return Forbid();
+
+        var target = await conn.QuerySingleOrDefaultAsync<bool?>(
+            "SELECT is_active FROM public.admin_users WHERE id = @Id",
+            new { Id = id });
+
+        if (target is null)
+            return NotFound();
+
+        var rows = await conn.ExecuteAsync(
+            """
+            UPDATE public.admin_users
+            SET is_active = true, suspension_reason = NULL, suspended_at = NULL
+            WHERE id = @Id
+            """,
+            new { Id = id });
+
+        if (rows == 0) return NotFound();
+
+        var supabaseUrl    = configuration["SUPABASE_URL"]
+            ?? throw new InvalidOperationException("SUPABASE_URL is not configured.");
+        var serviceRoleKey = configuration["SUPABASE_SERVICE_ROLE_KEY"]
+            ?? throw new InvalidOperationException("SUPABASE_SERVICE_ROLE_KEY is not configured.");
+
+        await SetTechcoeurAdminClaimAsync(supabaseUrl, serviceRoleKey, id, grant: true, ct);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action: "PORTAL_USER_REINSTATED",
+            EntityType: "PortalUser",
+            EntityId: id,
+            BeforeSnapshot: new { IsActive = target.Value },
+            AfterSnapshot: new { IsActive = true }), ct);
+
+        return Ok();
+    }
+
+    private async Task SignOutSupabaseUserAsync(string supabaseUrl, string serviceRoleKey, Guid userId, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{supabaseUrl}/auth/v1/admin/users/{userId}/logout?scope=global");
+        req.Headers.Add("apikey", serviceRoleKey);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+        req.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+        var res = await httpClient.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadAsStringAsync(ct);
+            logger.LogError("Supabase sign-out failed for {UserId}: {Status} {Body}", userId, res.StatusCode, body);
+        }
+    }
+
+    private async Task SetTechcoeurAdminClaimAsync(string supabaseUrl, string serviceRoleKey, Guid userId, bool grant, CancellationToken ct)
+    {
+        var payload = new { app_metadata = new { techcoeur_admin = grant } };
+        using var req = new HttpRequestMessage(HttpMethod.Put, $"{supabaseUrl}/auth/v1/admin/users/{userId}");
+        req.Headers.Add("apikey", serviceRoleKey);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", serviceRoleKey);
+        req.Content = new StringContent(JsonSerializer.Serialize(payload, JsonOptions), Encoding.UTF8, "application/json");
+
+        var res = await httpClient.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            var body = await res.Content.ReadAsStringAsync(ct);
+            logger.LogError("Supabase app_metadata update failed for {UserId}: {Status} {Body}", userId, res.StatusCode, body);
+        }
     }
 }

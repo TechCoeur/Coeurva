@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import { useToast } from '../../contexts/ToastContext'
 import { InvitePortalUserModal } from '../../components/admin/InvitePortalUserModal'
+import { SuspendPortalUserModal } from '../../components/admin/SuspendPortalUserModal'
+import { ReinstatePortalUserModal } from '../../components/admin/ReinstatePortalUserModal'
 
 interface PortalUser {
   id: string
@@ -12,6 +14,8 @@ interface PortalUser {
   lastLoginAt: string | null
   createdAt: string
   createdByName: string | null
+  suspensionReason: string | null
+  suspendedAt: string | null
 }
 
 function SkeletonRow() {
@@ -31,6 +35,8 @@ export function PortalUsersPage() {
   const [loading, setLoading] = useState(true)
   const [showInvite, setShowInvite] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [suspendTarget, setSuspendTarget] = useState<PortalUser | null>(null)
+  const [reinstateTarget, setReinstateTarget] = useState<PortalUser | null>(null)
 
   const load = () => {
     if (!session) return
@@ -52,21 +58,6 @@ export function PortalUsersPage() {
 
   const fmt = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
-
-  const toggleStatus = async (user: PortalUser) => {
-    if (!session) return
-    setBusyId(user.id)
-    try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/portal-users/${user.id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ isActive: !user.isActive }),
-      })
-      if (res.ok) load()
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   const resendInvite = async (user: PortalUser) => {
     if (!session) return
@@ -165,12 +156,13 @@ export function PortalUsersPage() {
                               Resend Invite
                             </button>
                           )}
-                          {!isSelf && !isPending && (
+                          {!isPending && (
                             <button
                               className="admin-modal-btn admin-modal-btn--ghost"
                               style={{ padding: '4px 10px', fontSize: 12 }}
-                              disabled={busyId === u.id}
-                              onClick={() => toggleStatus(u)}
+                              disabled={busyId === u.id || (isSelf && u.isActive)}
+                              title={isSelf && u.isActive ? 'You cannot suspend your own account' : undefined}
+                              onClick={() => u.isActive ? setSuspendTarget(u) : setReinstateTarget(u)}
                             >
                               {u.isActive ? 'Suspend' : 'Reinstate'}
                             </button>
@@ -188,6 +180,25 @@ export function PortalUsersPage() {
 
       {showInvite && (
         <InvitePortalUserModal onClose={() => setShowInvite(false)} onSuccess={load} />
+      )}
+
+      {suspendTarget && (
+        <SuspendPortalUserModal
+          userId={suspendTarget.id}
+          fullName={suspendTarget.fullName}
+          email={suspendTarget.email}
+          onClose={() => setSuspendTarget(null)}
+          onSuccess={load}
+        />
+      )}
+
+      {reinstateTarget && (
+        <ReinstatePortalUserModal
+          userId={reinstateTarget.id}
+          fullName={reinstateTarget.fullName}
+          onClose={() => setReinstateTarget(null)}
+          onSuccess={load}
+        />
       )}
     </div>
   )
