@@ -4,6 +4,7 @@ import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
+import { HealthPage } from './pages/admin/HealthPage'
 import { TenantsPage } from './pages/admin/TenantsPage'
 import { TenantProfilePage } from './pages/admin/TenantProfilePage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
@@ -67,8 +68,8 @@ export default function App() {
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
           {/* Remaining admin pages are stubs — routes reserved for future pages */}
-          <Route path="infrastructure" element={<AdminDashboardPage />} />
-          <Route path="health" element={<AdminDashboardPage />} />
+          <Route path="infrastructure" element={<HealthPage />} />
+          <Route path="health" element={<HealthPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
           <Route path="errors" element={<AdminDashboardPage />} />

@@ -41,6 +41,10 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var dapperContext = scope.ServiceProvider.GetRequiredService<DapperContext>();
         var errorLoggingService = scope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
+        var backgroundJobLogService = scope.ServiceProvider.GetRequiredService<IBackgroundJobLogService>();
+
+        var jobLogId = await backgroundJobLogService.StartAsync(nameof(PaymentReminderService), cancellationToken);
+        var failures = 0;
 
         var rules = await reminderRuleRepository.GetAllEnabledAsync(cancellationToken);
 
@@ -53,6 +57,7 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
             }
             catch (Exception ex)
             {
+                failures++;
                 logger.LogError(ex, "Failed to query due invoices for reminder rule {RuleId}.", rule.Id);
                 await errorLoggingService.LogAsync(rule.TenantId, ex.GetType().Name, nameof(PaymentReminderService), ex.Message, ex.StackTrace, null, cancellationToken);
                 continue;
@@ -108,11 +113,17 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
                 }
                 catch (Exception ex)
                 {
+                    failures++;
                     logger.LogError(ex, "Failed to send reminder for invoice {InvoiceId} under rule {RuleId}.", invoice.Id, rule.Id);
                     await errorLoggingService.LogAsync(invoice.TenantId, ex.GetType().Name, nameof(PaymentReminderService), ex.Message, ex.StackTrace, null, cancellationToken);
                 }
             }
         }
+
+        if (failures == 0)
+            await backgroundJobLogService.CompleteAsync(jobLogId, cancellationToken);
+        else
+            await backgroundJobLogService.FailAsync(jobLogId, $"{failures} failure(s) during run.", cancellationToken);
     }
 
     private static TimeSpan GetDelayUntilNextRun(DateTimeOffset now)

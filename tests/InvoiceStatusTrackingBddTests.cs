@@ -198,6 +198,14 @@ public class InvoiceStatusTrackingBddTests
             => Task.CompletedTask;
     }
 
+    private sealed class NoopBackgroundJobLogService : IBackgroundJobLogService
+    {
+        public Task<Guid> StartAsync(string jobType, CancellationToken cancellationToken = default)
+            => Task.FromResult(Guid.NewGuid());
+        public Task CompleteAsync(Guid logId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task FailAsync(Guid logId, string errorMessage, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class NoopPdfService : IPdfService
     {
         public Task<byte[]> GenerateInvoicePdfAsync(Guid invoiceId, Guid tenantId, CancellationToken cancellationToken = default)
@@ -316,7 +324,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), new NoopBackgroundJobLogService(), NullLogger<OverdueInvoiceService>.Instance);
 
             // When: the background job runs
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
@@ -351,7 +359,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), new NoopBackgroundJobLogService(), NullLogger<OverdueInvoiceService>.Instance);
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
 
             var status = await conn.ExecuteScalarAsync<string>(
@@ -377,7 +385,7 @@ public class InvoiceStatusTrackingBddTests
 
         try
         {
-            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), NullLogger<OverdueInvoiceService>.Instance);
+            var sweep = new OverdueInvoiceService(BuildDapperContext(), new NoopErrorLoggingService(), new NoopBackgroundJobLogService(), NullLogger<OverdueInvoiceService>.Instance);
             await sweep.ProcessOverdueInvoicesAsync(CancellationToken.None);
 
             // Then: the sweep leaves it alone

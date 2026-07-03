@@ -10,6 +10,7 @@ namespace Coeurva.Api.Services;
 public class OverdueInvoiceService(
     DapperContext dapperContext,
     IErrorLoggingService errorLoggingService,
+    IBackgroundJobLogService backgroundJobLogService,
     ILogger<OverdueInvoiceService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -33,6 +34,21 @@ public class OverdueInvoiceService(
 
     /// <summary>Runs one sweep immediately. Public so tests can exercise the sweep without the PeriodicTimer loop.</summary>
     public async Task ProcessOverdueInvoicesAsync(CancellationToken cancellationToken)
+    {
+        var jobLogId = await backgroundJobLogService.StartAsync(nameof(OverdueInvoiceService), cancellationToken);
+        try
+        {
+            await RunSweepAsync(cancellationToken);
+            await backgroundJobLogService.CompleteAsync(jobLogId, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            await backgroundJobLogService.FailAsync(jobLogId, ex.Message, cancellationToken);
+            throw;
+        }
+    }
+
+    private async Task RunSweepAsync(CancellationToken cancellationToken)
     {
         using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
         await conn.OpenAsync(cancellationToken);

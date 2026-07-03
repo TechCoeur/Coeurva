@@ -1958,6 +1958,84 @@ body {
 .dash-http-badge--500 { background: #fee2e2; color: #dc2626; }
 .dash-http-badge--job { background: #fef3c7; color: #d97706; }
 
+/* ── Health page ─────────────────────────────────────────────────────────── */
+
+.health-tick { font-size: 12px; color: #94a3b8; }
+
+.health-service-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.health-service-card {
+  background: #fff;
+  border: 1px solid #e8edf4;
+  border-radius: 10px;
+  padding: 16px 18px;
+}
+.health-service-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.health-service-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #1C2A4A;
+  font-family: 'Quicksand', sans-serif;
+}
+.health-dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  flex-shrink: 0;
+}
+.health-dot--healthy     { background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.15); }
+.health-dot--degraded    { background: #d97706; box-shadow: 0 0 0 3px rgba(217,119,6,0.15); }
+.health-dot--unreachable { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,0.15); }
+
+.health-metric-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  padding: 6px 0;
+  border-top: 1px solid #f8fafc;
+}
+.health-metric-row:first-of-type { border-top: none; }
+.health-metric-key   { color: #94a3b8; }
+.health-metric-value { color: #1C2A4A; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.health-heartbeat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+.health-stat-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.health-stat-tile {
+  border: 1px solid #e8edf4;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.health-stat-tile-label { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; margin-bottom: 4px; }
+.health-stat-tile-value { font-size: 20px; font-weight: 700; font-family: 'Quicksand', sans-serif; color: #1C2A4A; }
+.health-stat-tile-value--warn { color: #d97706; }
+
+.health-sparkline-wrap { margin-top: 8px; }
+
+.health-info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.health-info-item { display: flex; flex-direction: column; gap: 4px; }
+.health-info-label { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
+.health-info-value { font-size: 13px; color: #1C2A4A; font-family: 'JetBrains Mono', monospace; }
+
 /* legacy — kept for non-dashboard admin pages */
 .admin-stat-grid {
   display: grid;

@@ -89,6 +89,7 @@ builder.Services.AddScoped<IAuditService, AuditService>();
 // Singleton (not scoped): it has no per-request state and is consumed directly by
 // singleton BackgroundService/HostedService classes like OverdueInvoiceService.
 builder.Services.AddSingleton<IErrorLoggingService, ErrorLoggingService>();
+builder.Services.AddSingleton<IBackgroundJobLogService, BackgroundJobLogService>();
 
 // Chain hash service + repositories
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();
