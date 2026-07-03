@@ -201,7 +201,7 @@ public class BusinessProfileBddTests
             Tin:             "123-456-789-000",
             Address:         "5F Ayala Tower One, Makati City",
             Phone:           "+63 2 8888 0000",
-            Email:           "billing@techcoeur.com",
+            Email:           "boon.quitoriano@gmail.com",
             DefaultCurrency: "PHP");
 
         // When: PATCH /api/settings/profile is called

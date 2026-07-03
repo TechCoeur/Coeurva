@@ -40,8 +40,8 @@ namespace Coeurva.Api.Tests;
 ///     own GoTrue sign-in path, which risks violating invariants on shared auth infra.
 ///
 ///   Scenario 3 — Inviting a duplicate email is blocked
-///     Given support@techcoeur.com already exists as an admin_users record
-///     When a portal admin tries to invite support@techcoeur.com again
+///     Given boon.quitoriano@gmail.com already exists as an admin_users record
+///     When a portal admin tries to invite boon.quitoriano@gmail.com again
 ///     Then the form shows "This email already has portal access"
 ///     And no invite is sent
 ///
@@ -175,12 +175,12 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
         // Uses a real, deliverable inbox (with a unique plus-address per run) since this
         // scenario triggers an actual Supabase invite email — a fake address would bounce.
-        var inviteEmail = $"support+qa-invite-{suffix}@techcoeur.com";
+        var inviteEmail = $"boon.quitoriano+qa-invite-{suffix}@gmail.com";
         Guid? newUserId = null;
 
         try
@@ -234,11 +234,11 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var existingId = await CreateAuthUserAsync(supabaseHttp, $"qa-existing-{suffix}@techcoeur.com", "QA Existing Agent");
-        var existingEmail = $"qa-existing-{suffix}@techcoeur.com";
+        var existingId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-existing-{suffix}@gmail.com", "QA Existing Agent");
+        var existingEmail = $"boon.quitoriano+qa-existing-{suffix}@gmail.com";
         await SeedAdminUserAsync(conn, existingId, existingEmail, "QA Existing Agent", "support_agent");
 
         try
@@ -283,8 +283,8 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Support Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Support Agent", "support_agent");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Support Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Support Agent", "support_agent");
 
         try
         {
@@ -292,7 +292,7 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
             var response = await client.PostAsJsonAsync("/api/admin/portal-users", new
             {
                 fullName = "Should Not Be Invited",
-                email = $"qa-blocked-{suffix}@techcoeur.com",
+                email = $"boon.quitoriano+qa-blocked-{suffix}@gmail.com",
                 portalRole = "support_agent",
             });
 
@@ -300,7 +300,7 @@ public class InvitePortalUserBddTests : IClassFixture<WebApplicationFactory<Prog
 
             var count = await conn.QuerySingleAsync<int>(
                 "SELECT count(*) FROM public.admin_users WHERE email = @email",
-                new { email = $"qa-blocked-{suffix}@techcoeur.com" });
+                new { email = $"boon.quitoriano+qa-blocked-{suffix}@gmail.com" });
 
             Assert.Equal(0, count);
         }

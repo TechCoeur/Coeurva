@@ -18,8 +18,8 @@ namespace Coeurva.Api.Tests;
 ///     Then tenants whose name matches "acme" (case-insensitive) are returned
 ///
 ///   Scenario 2 — Search by owner email returns exact match
-///     Given an admin JWT and a tenant owned by owner@acme.com
-///     When GET /api/admin/tenants?q=owner@acme.com is called
+///     Given an admin JWT and a tenant owned by boon.quitoriano@gmail.com
+///     When GET /api/admin/tenants?q=boon.quitoriano@gmail.com is called
 ///     Then the tenant whose owner email matches is returned
 ///
 ///   Scenario 3 — Empty query string returns 400
@@ -102,7 +102,7 @@ public class AdminTenantSearchTests : IClassFixture<WebApplicationFactory<Progra
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
 
         var client = BuildAdminClient();
-        var response = await client.GetAsync("/api/admin/tenants?q=@techcoeur.com");
+        var response = await client.GetAsync("/api/admin/tenants?q=@gmail.com");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -166,7 +166,7 @@ public class TestAdminAuthHandler(
         var claims = new[]
         {
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
-            new Claim("email", "agent@techcoeur.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(ClaimTypes.Name, "Test Agent"),
         };
         var identity = new ClaimsIdentity(claims, "Test");

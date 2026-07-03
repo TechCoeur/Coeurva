@@ -23,7 +23,7 @@ public class RegistrationTests
         // Given: all fields satisfy business rules
         var request = new RegisterRequest(
             BusinessName: "TechCoeur HQ",
-            Email:        "owner@techcoeur.com",
+            Email:        "boon.quitoriano@gmail.com",
             Password:     "Secure@99"
         );
 
@@ -68,7 +68,7 @@ public class RegistrationTests
         // Given: a password that violates one rule
         var request = new RegisterRequest(
             BusinessName: "TechCoeur HQ",
-            Email:        "owner@techcoeur.com",
+            Email:        "boon.quitoriano@gmail.com",
             Password:     password
         );
 
@@ -86,7 +86,7 @@ public class RegistrationTests
         // Given: only the password is invalid
         var request = new RegisterRequest(
             BusinessName: "TechCoeur HQ",
-            Email:        "owner@techcoeur.com",
+            Email:        "boon.quitoriano@gmail.com",
             Password:     "weak"
         );
 
@@ -107,7 +107,7 @@ public class RegistrationTests
         // Given: a syntactically valid email that happens to already exist in Supabase
         var request = new RegisterRequest(
             BusinessName: "Acme Corp",
-            Email:        "owner@acme.ph",
+            Email:        "boon.quitoriano@gmail.com",
             Password:     "Secure@99"
         );
 
@@ -139,7 +139,7 @@ public class RegistrationTests
                 "Business name must not exceed 255 characters.")]
     public void BusinessName_InvalidValues_FailValidation(string name, string expectedMessage)
     {
-        var request = new RegisterRequest(name, "owner@test.com", "Secure@99");
+        var request = new RegisterRequest(name, "boon.quitoriano@gmail.com", "Secure@99");
         var result  = _validator.TestValidate(request);
 
         result.ShouldHaveValidationErrorFor(r => r.BusinessName)
@@ -163,7 +163,7 @@ public class RegistrationTests
     public void Password_MeetingAllRules_PassesValidation()
     {
         // Exactly 8 chars, 1 digit, 1 special — boundary case
-        var request = new RegisterRequest("TechCoeur HQ", "owner@test.com", "Passw0r!");
+        var request = new RegisterRequest("TechCoeur HQ", "boon.quitoriano@gmail.com", "Passw0r!");
         var result  = _validator.TestValidate(request);
 
         result.ShouldNotHaveValidationErrorFor(r => r.Password);

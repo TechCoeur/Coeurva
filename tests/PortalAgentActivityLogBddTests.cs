@@ -288,14 +288,14 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent", "support_agent");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent", "support_agent");
 
-        var otherAgentId = await CreateAuthUserAsync(supabaseHttp, $"qa-other-{suffix}@techcoeur.com", "QA Other Agent");
-        await SeedAdminUserAsync(conn, otherAgentId, $"qa-other-{suffix}@techcoeur.com", "QA Other Agent", "support_agent");
+        var otherAgentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-other-{suffix}@gmail.com", "QA Other Agent");
+        await SeedAdminUserAsync(conn, otherAgentId, $"boon.quitoriano+qa-other-{suffix}@gmail.com", "QA Other Agent", "support_agent");
 
         var tenantId = await SeedTenantAsync(conn, $"QA Tenant {suffix}");
 
@@ -340,8 +340,8 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
         try
         {
@@ -371,11 +371,11 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent", "admin");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent", "admin");
 
         var tenantId = await SeedTenantAsync(conn, $"QA Tenant {suffix}");
 
@@ -420,11 +420,11 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent", "admin");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent", "admin");
 
         var tenantId = await SeedTenantAsync(conn, $"QA Tenant {suffix}");
         var suspendedTargetId = Guid.NewGuid();
@@ -474,11 +474,11 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Target Agent", "support_agent");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Target Agent", "support_agent");
 
         var tenantId = await SeedTenantAsync(conn, $"QA Tenant {suffix}");
 
@@ -521,8 +521,8 @@ public class PortalAgentActivityLogBddTests : IClassFixture<WebApplicationFactor
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
         try
         {

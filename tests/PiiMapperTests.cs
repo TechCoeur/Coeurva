@@ -163,7 +163,7 @@ public class PiiMapperTests
         {
             FirstName = "Juan",
             LastName = "Dela Cruz",
-            Email = "juan@example.com",
+            Email = "boon.quitoriano@gmail.com",
             Phone = "+639171234567"
         };
 
@@ -174,7 +174,7 @@ public class PiiMapperTests
         // Then: non-PII fields are untouched
         Assert.Equal("Juan", contact.FirstName);
         Assert.Equal("Dela Cruz", contact.LastName);
-        Assert.Equal("juan@example.com", contact.Email);
+        Assert.Equal("boon.quitoriano@gmail.com", contact.Email);
     }
 
     [Fact]

@@ -17,7 +17,7 @@ namespace Coeurva.Api.Tests;
 /// Feature: Invoice Email Delivery
 ///
 ///   Scenario: User sends an invoice
-///     Given I have a draft invoice for "billing@acme.ph"
+///     Given I have a draft invoice for "boon.quitoriano@gmail.com"
 ///     When I click "Send Invoice"
 ///     Then the status updates to "Sent" and an email is delivered within 2 minutes
 ///     And the email includes a PDF attachment and a "View & Pay" button
@@ -191,8 +191,8 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        // Given: a draft invoice for billing@acme.ph
-        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        // Given: a draft invoice for boon.quitoriano@gmail.com
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {
@@ -226,7 +226,7 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {
@@ -242,7 +242,7 @@ public class InvoiceEmailDeliveryBddTests
             // "delivered within 2 minutes" is guaranteed by the provider's own SLA
             // once SendAsync returns without throwing.
             Assert.NotNull(emailService.Sent);
-            Assert.Equal("billing@acme.ph", emailService.Sent!.To);
+            Assert.Equal("boon.quitoriano@gmail.com", emailService.Sent!.To);
         }
         finally
         {
@@ -258,7 +258,7 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        var (tenantId, invoiceId, invoiceNumber) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        var (tenantId, invoiceId, invoiceNumber) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {
@@ -287,7 +287,7 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {
@@ -318,7 +318,7 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {
@@ -346,7 +346,7 @@ public class InvoiceEmailDeliveryBddTests
         await using var conn = new NpgsqlConnection(ConnectionString);
         await conn.OpenAsync();
 
-        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "billing@acme.ph");
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "boon.quitoriano@gmail.com");
 
         try
         {

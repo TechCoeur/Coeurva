@@ -91,7 +91,7 @@ public class AdminAuthBddTests
     {
         var principal = BuildPrincipal(
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
-            new Claim("email", "agent@techcoeur.com")
+            new Claim("email", "boon.quitoriano@gmail.com")
         );
 
         var result = await EvaluatePolicy(principal, Policies.AdminOnly);
@@ -144,7 +144,7 @@ public class AdminAuthBddTests
     public async Task Scenario2_TenantJwt_AdminOnlyPolicyFails()
     {
         var principal = BuildPrincipal(
-            new Claim("email", "owner@acme.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(CoeurvaClaimTypes.TenantId, Guid.NewGuid().ToString()),
             new Claim(CoeurvaClaimTypes.TenantRole, "owner")
         );
@@ -236,7 +236,7 @@ public class AdminAuthBddTests
     public async Task Scenario4_AdminJwt_ViewerOrAbovePolicyFails()
     {
         var principal = BuildPrincipal(
-            new Claim("email", "agent@techcoeur.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true")
         );
 

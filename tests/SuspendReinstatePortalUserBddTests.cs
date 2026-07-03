@@ -165,11 +165,11 @@ public class SuspendReinstatePortalUserBddTests : IClassFixture<WebApplicationFa
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var targetId = await CreateAuthUserAsync(supabaseHttp, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, targetId, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent", "support_agent");
+        var targetId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, targetId, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent", "support_agent");
 
         try
         {
@@ -216,11 +216,11 @@ public class SuspendReinstatePortalUserBddTests : IClassFixture<WebApplicationFa
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
-        var targetId = await CreateAuthUserAsync(supabaseHttp, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, targetId, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent", "support_agent", isActive: false);
+        var targetId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, targetId, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent", "support_agent", isActive: false);
         await conn.ExecuteAsync(
             "UPDATE public.admin_users SET suspension_reason = 'Previously suspended', suspended_at = now() WHERE id = @id",
             new { id = targetId });
@@ -267,8 +267,8 @@ public class SuspendReinstatePortalUserBddTests : IClassFixture<WebApplicationFa
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var callerId = await CreateAuthUserAsync(supabaseHttp, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin");
-        await SeedAdminUserAsync(conn, callerId, $"qa-caller-{suffix}@techcoeur.com", "QA Caller Admin", "admin");
+        var callerId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin");
+        await SeedAdminUserAsync(conn, callerId, $"boon.quitoriano+qa-caller-{suffix}@gmail.com", "QA Caller Admin", "admin");
 
         try
         {
@@ -307,11 +307,11 @@ public class SuspendReinstatePortalUserBddTests : IClassFixture<WebApplicationFa
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var agentId = await CreateAuthUserAsync(supabaseHttp, $"qa-agent-{suffix}@techcoeur.com", "QA Support Agent");
-        await SeedAdminUserAsync(conn, agentId, $"qa-agent-{suffix}@techcoeur.com", "QA Support Agent", "support_agent");
+        var agentId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Support Agent");
+        await SeedAdminUserAsync(conn, agentId, $"boon.quitoriano+qa-agent-{suffix}@gmail.com", "QA Support Agent", "support_agent");
 
-        var targetId = await CreateAuthUserAsync(supabaseHttp, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent");
-        await SeedAdminUserAsync(conn, targetId, $"qa-target-{suffix}@techcoeur.com", "QA Target Agent", "support_agent");
+        var targetId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent");
+        await SeedAdminUserAsync(conn, targetId, $"boon.quitoriano+qa-target-{suffix}@gmail.com", "QA Target Agent", "support_agent");
 
         try
         {
@@ -350,8 +350,8 @@ public class SuspendReinstatePortalUserBddTests : IClassFixture<WebApplicationFa
         await conn.OpenAsync();
 
         var suffix = Guid.NewGuid().ToString("N")[..8];
-        var suspendedId = await CreateAuthUserAsync(supabaseHttp, $"qa-suspended-{suffix}@techcoeur.com", "QA Suspended Agent");
-        await SeedAdminUserAsync(conn, suspendedId, $"qa-suspended-{suffix}@techcoeur.com", "QA Suspended Agent", "support_agent", isActive: false);
+        var suspendedId = await CreateAuthUserAsync(supabaseHttp, $"boon.quitoriano+qa-suspended-{suffix}@gmail.com", "QA Suspended Agent");
+        await SeedAdminUserAsync(conn, suspendedId, $"boon.quitoriano+qa-suspended-{suffix}@gmail.com", "QA Suspended Agent", "support_agent", isActive: false);
 
         try
         {

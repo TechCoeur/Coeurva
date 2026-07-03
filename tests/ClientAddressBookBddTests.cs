@@ -181,7 +181,7 @@ public class ClientAddressBookBddTests
             var controller = BuildClientsController(tenantId, "Acme Corp");
 
             // When: I fill in name, email, address, TIN and save
-            var request = new CreateClientRequest("Acme Corp", "billing@acme.test", "0917-555-0100", "123 Makati Ave", "123-456-789-000", null);
+            var request = new CreateClientRequest("Acme Corp", "boon.quitoriano@gmail.com", "0917-555-0100", "123 Makati Ave", "123-456-789-000", null);
             var createResult = await controller.Create(request, CancellationToken.None);
 
             var created = Assert.IsType<CreatedAtActionResult>(createResult);
@@ -224,7 +224,7 @@ public class ClientAddressBookBddTests
         {
             var controller = BuildClientsController(tenantId, "Acme Corp");
             var created = await controller.Create(
-                new CreateClientRequest("Acme Corp", "billing@acme.test", "0917-555-0100", "123 Makati Ave", "123-456-789-000", null),
+                new CreateClientRequest("Acme Corp", "boon.quitoriano@gmail.com", "0917-555-0100", "123 Makati Ave", "123-456-789-000", null),
                 CancellationToken.None);
             var clientId = Assert.IsType<ClientResponse>(Assert.IsType<CreatedAtActionResult>(created).Value).Id;
 
@@ -235,7 +235,7 @@ public class ClientAddressBookBddTests
             var ok = Assert.IsType<OkObjectResult>(getResult);
             var detail = Assert.IsType<ClientDetailResponse>(ok.Value);
             Assert.Equal("Acme Corp", detail.Name);
-            Assert.Equal("billing@acme.test", detail.Email);
+            Assert.Equal("boon.quitoriano@gmail.com", detail.Email);
             Assert.Equal("123 Makati Ave", detail.Address);
         }
         finally
@@ -262,7 +262,7 @@ public class ClientAddressBookBddTests
         {
             var clientsController = BuildClientsController(tenantId, "Acme Corp");
             var created = await clientsController.Create(
-                new CreateClientRequest("Acme Corp", "billing@acme.test", null, null, null, null),
+                new CreateClientRequest("Acme Corp", "boon.quitoriano@gmail.com", null, null, null, null),
                 CancellationToken.None);
             var clientId = Assert.IsType<ClientResponse>(Assert.IsType<CreatedAtActionResult>(created).Value).Id;
 

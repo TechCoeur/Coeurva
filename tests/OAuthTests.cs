@@ -41,7 +41,7 @@ public class OAuthTests
         const string displayName = "Juan dela Cruz";
 
         // When: the frontend calls POST /api/auth/ensure-tenant after OAuth succeeds
-        var (isNew, tenantId, _, _) = await service.EnsureTenantAsync(ownerId, displayName, "juan@example.com");
+        var (isNew, tenantId, _, _) = await service.EnsureTenantAsync(ownerId, displayName, "boon.quitoriano@gmail.com");
 
         // Then: a new tenant is created linked to the Google account
         Assert.True(isNew);
@@ -63,7 +63,7 @@ public class OAuthTests
         // Given: a display name with spaces and special characters
         using var db = CreateDb();
         var (_, tenantId, _, _) = await CreateService(db)
-            .EnsureTenantAsync(Guid.NewGuid(), "Ñoño & Co., Ltd.", "nono@example.com");
+            .EnsureTenantAsync(Guid.NewGuid(), "Ñoño & Co., Ltd.", "boon.quitoriano@gmail.com");
 
         var tenant = await db.Tenants.FindAsync(tenantId);
         Assert.NotNull(tenant);
@@ -77,8 +77,8 @@ public class OAuthTests
         // Slugs from two tenants with the same name must differ
         using var db      = CreateDb();
         var service       = CreateService(db);
-        var (_, idA, _, _) = await service.EnsureTenantAsync(Guid.NewGuid(), "Sunrise Trading", "sunrise-a@example.com");
-        var (_, idB, _, _) = await service.EnsureTenantAsync(Guid.NewGuid(), "Sunrise Trading", "sunrise-b@example.com");
+        var (_, idA, _, _) = await service.EnsureTenantAsync(Guid.NewGuid(), "Sunrise Trading", "boon.quitoriano+sunrise-a@gmail.com");
+        var (_, idB, _, _) = await service.EnsureTenantAsync(Guid.NewGuid(), "Sunrise Trading", "boon.quitoriano+sunrise-b@gmail.com");
 
         var tenantA = await db.Tenants.FindAsync(idA);
         var tenantB = await db.Tenants.FindAsync(idB);
@@ -108,7 +108,7 @@ public class OAuthTests
         var service = CreateService(db);
 
         // When: the user authenticates via Google again
-        var (isNew, tenantId, _, _) = await service.EnsureTenantAsync(ownerId, "Existing Corp", "existing@example.com");
+        var (isNew, tenantId, _, _) = await service.EnsureTenantAsync(ownerId, "Existing Corp", "boon.quitoriano@gmail.com");
 
         // Then: no new tenant is created — the existing ID is returned
         Assert.False(isNew);
@@ -125,10 +125,10 @@ public class OAuthTests
         var service   = CreateService(db);
         var ownerId   = Guid.NewGuid();
 
-        var (_, firstId, _, _) = await service.EnsureTenantAsync(ownerId, "Acme Corp", "acme@example.com");
+        var (_, firstId, _, _) = await service.EnsureTenantAsync(ownerId, "Acme Corp", "boon.quitoriano@gmail.com");
 
         // When: ensure-tenant is called a second time (e.g. re-opening the app)
-        var (isNew, secondId, _, _) = await service.EnsureTenantAsync(ownerId, "Acme Corp", "acme@example.com");
+        var (isNew, secondId, _, _) = await service.EnsureTenantAsync(ownerId, "Acme Corp", "boon.quitoriano@gmail.com");
 
         // Then: still only one tenant exists for this owner
         Assert.False(isNew);
@@ -162,7 +162,7 @@ public class OAuthTests
         // If Google returns an empty display name, the service must not crash
         // and must produce a valid (non-empty) slug.
         using var db     = CreateDb();
-        var (isNew, id, _, _)  = await CreateService(db).EnsureTenantAsync(Guid.NewGuid(), "", "empty@example.com");
+        var (isNew, id, _, _)  = await CreateService(db).EnsureTenantAsync(Guid.NewGuid(), "", "boon.quitoriano@gmail.com");
 
         Assert.True(isNew);
         var tenant = await db.Tenants.FindAsync(id);

@@ -35,7 +35,7 @@ namespace Coeurva.Api.Tests;
 ///     And invitation status updates to "Accepted"
 ///
 ///   Scenario 3 — Owner cancels a pending invitation
-///     Given there is a pending invitation for "staff@acme.ph"
+///     Given there is a pending invitation for "boon.quitoriano@gmail.com"
 ///     When I click "Cancel"
 ///     Then the invitation is revoked
 ///     And clicking the invite link shows "This invitation is no longer valid"
@@ -135,7 +135,7 @@ public class TeamInvitationBddTests
         config ??= new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["APP_URL"]           = "https://app.acme.ph",
+                ["APP_URL"]           = "https://app.techcoeur.com",
                 ["RESEND_API_KEY"]    = "test-key",
             })
             .Build();
@@ -185,7 +185,7 @@ public class TeamInvitationBddTests
 
     private static TenantInvite SeedPendingInvite(
         AppDbContext db,
-        string email = "staff@acme.ph",
+        string email = "boon.quitoriano@gmail.com",
         Role role    = Role.Staff,
         DateTime? expiresAt = null)
     {
@@ -218,7 +218,7 @@ public class TeamInvitationBddTests
 
         // When: they submit a valid email and select "Accountant"
         var result = await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "accountant"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "accountant"),
             CancellationToken.None);
 
         // Then: HTTP 201 Created is returned
@@ -234,11 +234,11 @@ public class TeamInvitationBddTests
 
         // When: the invitation is created
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "accountant"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "accountant"),
             CancellationToken.None);
 
         // Then: the record is stored with status "pending" in the current tenant
-        var invite = db.TenantInvites.Single(i => i.Email == "newmember@acme.ph");
+        var invite = db.TenantInvites.Single(i => i.Email == "boon.quitoriano@gmail.com");
         Assert.Equal("pending",   invite.Status);
         Assert.Equal(FixedTenantId, invite.TenantId);
         Assert.Equal(Role.Accountant, invite.Role);
@@ -254,11 +254,11 @@ public class TeamInvitationBddTests
 
         // When: the invitation is submitted
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "accountant"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "accountant"),
             CancellationToken.None);
 
         // Then: ExpiresAt is approximately 7 days from now (±5 seconds tolerance)
-        var invite  = db.TenantInvites.Single(i => i.Email == "newmember@acme.ph");
+        var invite  = db.TenantInvites.Single(i => i.Email == "boon.quitoriano@gmail.com");
         var minExp  = before.AddDays(7).AddSeconds(-5);
         var maxExp  = DateTime.UtcNow.AddDays(7).AddSeconds(5);
         Assert.InRange(invite.ExpiresAt, minExp, maxExp);
@@ -274,12 +274,12 @@ public class TeamInvitationBddTests
 
         // When: the invitation is submitted
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "accountant"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "accountant"),
             CancellationToken.None);
 
         // Then: exactly one email is sent to the invited address
         Assert.Single(emailSvc.Sent);
-        Assert.Equal("newmember@acme.ph", emailSvc.Sent[0].To);
+        Assert.Equal("boon.quitoriano@gmail.com", emailSvc.Sent[0].To);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public class TeamInvitationBddTests
         var controller = BuildTeamController(db, email: emailSvc);
 
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "accountant"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "accountant"),
             CancellationToken.None);
 
         // Then: the email body contains a /join?token= link
@@ -308,11 +308,11 @@ public class TeamInvitationBddTests
 
         // When: the invitation is created
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "staff"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "staff"),
             CancellationToken.None);
 
         // Then: InvitedBy is set to the caller's user ID
-        var invite = db.TenantInvites.Single(i => i.Email == "newmember@acme.ph");
+        var invite = db.TenantInvites.Single(i => i.Email == "boon.quitoriano@gmail.com");
         Assert.Equal(OwnerId, invite.InvitedBy);
     }
 
@@ -325,7 +325,7 @@ public class TeamInvitationBddTests
 
         // When: the invitation is submitted with an invalid role
         var result = await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "superadmin"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "superadmin"),
             CancellationToken.None);
 
         // Then: HTTP 400 Bad Request is returned
@@ -337,16 +337,16 @@ public class TeamInvitationBddTests
     {
         // Given: a pending invite already exists for this email
         using var db     = BuildDb();
-        var existing     = SeedPendingInvite(db, "newmember@acme.ph");
+        var existing     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var controller   = BuildTeamController(db);
 
         // When: a second invitation is sent for the same email
         await controller.CreateInvitation(
-            new CreateInvitationRequest("newmember@acme.ph", "staff"),
+            new CreateInvitationRequest("boon.quitoriano@gmail.com", "staff"),
             CancellationToken.None);
 
         // Then: the old invite is cancelled and only one pending invite remains
-        var allInvites = db.TenantInvites.Where(i => i.Email == "newmember@acme.ph").ToList();
+        var allInvites = db.TenantInvites.Where(i => i.Email == "boon.quitoriano@gmail.com").ToList();
         Assert.Equal("cancelled", allInvites.Single(i => i.Id == existing.Id).Status);
         Assert.Single(allInvites, i => i.Status == "pending");
     }
@@ -372,7 +372,7 @@ public class TeamInvitationBddTests
     {
         // Given: a valid pending invitation exists
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph", Role.Staff);
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com", Role.Staff);
         var controller = BuildJoinController(db);
 
         // When: the invitee opens the link (GET /api/join?token=...)
@@ -381,7 +381,7 @@ public class TeamInvitationBddTests
         // Then: the invitation details are returned (email, role, tenant name)
         var ok = Assert.IsType<OkObjectResult>(result);
         var dto = Assert.IsType<JoinDetailsResponse>(ok.Value);
-        Assert.Equal("staff@acme.ph", dto.Email);
+        Assert.Equal("boon.quitoriano@gmail.com", dto.Email);
         Assert.Equal("staff",         dto.Role);
         Assert.Equal("Acme Corp",     dto.TenantName);
     }
@@ -392,7 +392,7 @@ public class TeamInvitationBddTests
         // Given: a valid pending invitation
         using var db     = BuildDb();
         var newUserId    = Guid.Parse("cccccccc-0000-0000-0000-000000000003");
-        var invite       = SeedPendingInvite(db, "staff@acme.ph", Role.Accountant);
+        var invite       = SeedPendingInvite(db, "boon.quitoriano@gmail.com", Role.Accountant);
         var controller   = BuildJoinController(db, new FakeSupabaseHandler(newUserId));
 
         // When: the invitee submits the accept form
@@ -412,7 +412,7 @@ public class TeamInvitationBddTests
     {
         // Given: a valid pending invitation
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph", Role.Staff);
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com", Role.Staff);
         var controller = BuildJoinController(db);
 
         // When: the invitation is accepted
@@ -430,7 +430,7 @@ public class TeamInvitationBddTests
     {
         // Given: a valid pending invitation and Supabase returns a session
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph");
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var controller = BuildJoinController(db);
 
         // When: the invitation is accepted
@@ -499,9 +499,9 @@ public class TeamInvitationBddTests
     [Fact]
     public async Task Scenario3_CancelInvitation_Returns204()
     {
-        // Given: a pending invitation for "staff@acme.ph"
+        // Given: a pending invitation for "boon.quitoriano@gmail.com"
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph");
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var controller = BuildTeamController(db);
 
         // When: the Owner clicks "Cancel"
@@ -516,7 +516,7 @@ public class TeamInvitationBddTests
     {
         // Given: a pending invitation
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph");
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var controller = BuildTeamController(db);
 
         // When: the Owner cancels it
@@ -532,7 +532,7 @@ public class TeamInvitationBddTests
     {
         // Given: an invitation that has been cancelled
         using var db     = BuildDb();
-        var invite       = SeedPendingInvite(db, "staff@acme.ph");
+        var invite       = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var teamCtrl     = BuildTeamController(db);
         var joinCtrl     = BuildJoinController(db);
 
@@ -565,7 +565,7 @@ public class TeamInvitationBddTests
     {
         // Given: an invitation that was already accepted
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph");
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         invite.Status  = "accepted";
         db.SaveChanges();
 
@@ -583,7 +583,7 @@ public class TeamInvitationBddTests
     {
         // Given: an invitation that was cancelled
         using var db   = BuildDb();
-        var invite     = SeedPendingInvite(db, "staff@acme.ph");
+        var invite     = SeedPendingInvite(db, "boon.quitoriano@gmail.com");
         var teamCtrl   = BuildTeamController(db);
         var joinCtrl   = BuildJoinController(db);
 

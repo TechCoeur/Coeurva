@@ -40,7 +40,7 @@ public class AdminAuthTests
     {
         var principal = BuildPrincipal([
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
-            new Claim("email", "agent@techcoeur.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
         ]);
 
         var result = await EvaluatePolicy(principal, Policies.AdminOnly);
@@ -54,7 +54,7 @@ public class AdminAuthTests
     public async Task MissingAdminClaim_DeniesAdminOnlyPolicy()
     {
         var principal = BuildPrincipal([
-            new Claim("email", "tenant@example.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(CoeurvaClaimTypes.TenantRole, "owner"),
         ]);
 
@@ -70,7 +70,7 @@ public class AdminAuthTests
     {
         // Regular tenant JWT: has tenant role claims, no admin claim
         var principal = BuildPrincipal([
-            new Claim("email", "owner@acme.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(CoeurvaClaimTypes.TenantId, Guid.NewGuid().ToString()),
             new Claim(CoeurvaClaimTypes.TenantRole, "owner"),
         ]);
@@ -87,7 +87,7 @@ public class AdminAuthTests
     {
         // Admin JWT has no tenant role
         var principal = BuildPrincipal([
-            new Claim("email", "agent@techcoeur.com"),
+            new Claim("email", "boon.quitoriano@gmail.com"),
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
         ]);
 

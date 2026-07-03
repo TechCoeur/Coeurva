@@ -26,7 +26,7 @@ public class AuthServiceTests
             audience: "authenticated",
             notBefore: DateTime.UtcNow.AddHours(-1),
             expiry: DateTime.UtcNow.AddHours(1),
-            claims: [new Claim("email", "test@example.com"), new Claim("role", "authenticated")]
+            claims: [new Claim("email", "boon.quitoriano@gmail.com"), new Claim("role", "authenticated")]
         );
 
         var principal = ValidateToken(token, TestJwtSecret, $"{TestSupabaseUrl}/auth/v1");
@@ -35,7 +35,7 @@ public class AuthServiceTests
         // JwtSecurityTokenHandler maps "email" to the long ClaimTypes.Email URI
         var email = principal.FindFirst(ClaimTypes.Email)?.Value
                  ?? principal.FindFirst("email")?.Value;
-        Assert.Equal("test@example.com", email);
+        Assert.Equal("boon.quitoriano@gmail.com", email);
     }
 
     [Fact]
@@ -114,17 +114,17 @@ public class AuthServiceTests
     [Fact]
     public void RegisterRequest_StoresBusinessNameEmailAndPassword()
     {
-        var req = new RegisterRequest("Acme Corp", "user@test.com", "P@ssw0rd!");
+        var req = new RegisterRequest("Acme Corp", "boon.quitoriano@gmail.com", "P@ssw0rd!");
 
         Assert.Equal("Acme Corp", req.BusinessName);
-        Assert.Equal("user@test.com", req.Email);
+        Assert.Equal("boon.quitoriano@gmail.com", req.Email);
         Assert.Equal("P@ssw0rd!", req.Password);
     }
 
     [Fact]
     public void AuthResponse_MapsCorrectly()
     {
-        var user = new UserDto("uid-123", "user@test.com", DateTime.UtcNow);
+        var user = new UserDto("uid-123", "boon.quitoriano@gmail.com", DateTime.UtcNow);
         var response = new AuthResponse("tok", "bearer", 3600, "ref", user);
 
         Assert.Equal("tok", response.AccessToken);

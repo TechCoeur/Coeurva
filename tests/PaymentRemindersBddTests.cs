@@ -103,7 +103,7 @@ public class PaymentRemindersBddTests
 
     /// <summary>Seeds a tenant + contact + invoice via the real repository, then fast-forwards its status and due date via SQL (mirroring InvoiceStatusTrackingBddTests' approach).</summary>
     private static async Task<(Guid tenantId, Guid invoiceId, decimal amount)> SeedInvoiceAsync(
-        NpgsqlConnection conn, DateTimeOffset dueDate, string status = "sent", string clientEmail = "billing@acme.test")
+        NpgsqlConnection conn, DateTimeOffset dueDate, string status = "sent", string clientEmail = "boon.quitoriano@gmail.com")
     {
         var tenantId = Guid.NewGuid();
 
