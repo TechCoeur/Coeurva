@@ -89,6 +89,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
             new ConfigurationBuilder().Build(),
             null!,
             new HttpClient(),
+            null!,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminTenantsController>.Instance);
         controller.ControllerContext = new ControllerContext
         {
@@ -283,7 +284,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     {
         var controller = BuildController();
 
-        var result = await controller.SearchTenants(null);
+        var result = await controller.SearchTenants(null, null);
 
         Assert.IsType<BadRequestObjectResult>(result);
     }
@@ -293,7 +294,7 @@ public class TenantSearchBddTests : IClassFixture<WebApplicationFactory<Program>
     {
         var controller = BuildController();
 
-        var result = await controller.SearchTenants("   ");
+        var result = await controller.SearchTenants("   ", null);
 
         Assert.IsType<BadRequestObjectResult>(result);
     }

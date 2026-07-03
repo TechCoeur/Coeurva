@@ -1177,11 +1177,11 @@ const chainStatusIcon = (status: ChainRecordStatus) => {
   }
 }
 
-const chainStatusMessage = (r: ChainRecordEntry) => {
+const chainStatusMessage = (r: ChainRecordEntry, firstBrokenAt: number) => {
   switch (r.status) {
     case 'ok': return 'Hash verified'
-    case 'broken': return 'Hash mismatch — tampering detected'
-    default: return 'Unverifiable — downstream of a broken link'
+    case 'broken': return 'Hash mismatch — record may have been modified'
+    default: return `Chain broken from #${firstBrokenAt}`
   }
 }
 
@@ -1257,9 +1257,16 @@ function ChainVerifyTab({ tenantId, session }: { tenantId: string; session: { ac
             <MetricCard label="Total" value={result.total.toLocaleString()} />
           </div>
 
-          {result.broken > 0 && (
+          {result.broken > 0 ? (
             <div className="tp-chain-warning-banner">
               ⚠ Chain broken at {brokenRecord?.sequenceNumber ?? `position ${result.firstBrokenAt}`} — tampering detected
+              <div style={{ fontWeight: 700, marginTop: 4 }}>
+                {result.broken.toLocaleString()} broken record{result.broken === 1 ? '' : 's'} — tampering detected
+              </div>
+            </div>
+          ) : (
+            <div className="tp-chain-clean-banner">
+              {result.verified.toLocaleString()} records verified — chain intact
             </div>
           )}
 
@@ -1273,8 +1280,8 @@ function ChainVerifyTab({ tenantId, session }: { tenantId: string; session: { ac
                   className={`tp-chain-row${r.status !== 'ok' ? ' tp-chain-row--broken' : ''}`}
                 >
                   <span className="tp-chain-row-icon">{chainStatusIcon(r.status)}</span>
-                  <span className="tp-mono tp-chain-row-id">{r.recordId}</span>
-                  <span className="tp-chain-row-msg">{chainStatusMessage(r)}</span>
+                  <span className="tp-mono tp-chain-row-id" title={r.recordId}>{r.sequenceNumber}</span>
+                  <span className="tp-chain-row-msg">{chainStatusMessage(r, result.firstBrokenAt)}</span>
                   <span className="tp-mono tp-chain-row-hash">{truncateHash(r.storedHash)}</span>
                 </div>
               ))}

@@ -273,7 +273,7 @@ public class ChainHashBddTests
 
             if (firstBrokenAt > 0)
             {
-                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Unknown));
+                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Unknown, number, storedHash));
                 continue;
             }
 
@@ -283,11 +283,11 @@ public class ChainHashBddTests
             {
                 firstBrokenAt = position;
                 brokenReason  = $"Hash mismatch at position {position} (id={id}). Expected {expected}, stored {storedHash}.";
-                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Broken));
+                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Broken, number, storedHash));
             }
             else
             {
-                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Valid));
+                records.Add(new ChainRecordResult(position, id, ChainRecordStatus.Valid, number, storedHash));
                 previous = storedHash!;
             }
         }

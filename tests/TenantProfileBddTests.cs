@@ -95,6 +95,7 @@ public class TenantProfileBddTests : IClassFixture<WebApplicationFactory<Program
             new ConfigurationBuilder().Build(),
             null!,
             new HttpClient(),
+            null!,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<AdminTenantsController>.Instance);
         controller.ControllerContext = new ControllerContext
         {
