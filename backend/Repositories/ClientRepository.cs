@@ -11,7 +11,7 @@ public interface IClientRepository
     Task<Contact?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<Contact> InsertAsync(Contact contact, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Contact contact, CancellationToken cancellationToken = default);
-    Task<bool> ArchiveAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
+    Task<bool> SoftDeleteAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
 }
 
 public class ClientRepository(DapperContext dapperContext, ITenantContext tenantContext, IEncryptionService encryptionService) : IClientRepository
@@ -154,7 +154,7 @@ public class ClientRepository(DapperContext dapperContext, ITenantContext tenant
         return affected > 0;
     }
 
-    public async Task<bool> ArchiveAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
+    public async Task<bool> SoftDeleteAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default)
     {
         using var connection = dapperContext.CreateConnection();
         var now = DateTimeOffset.UtcNow;

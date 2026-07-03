@@ -133,7 +133,7 @@ public class ClientsController(
 
         if (request.Archive == true)
         {
-            var archived = await clientRepository.ArchiveAsync(id, tenantId, cancellationToken);
+            var archived = await clientRepository.SoftDeleteAsync(id, tenantId, cancellationToken);
             if (!archived) return NotFound();
 
             await auditService.LogAsync(new AuditEntry(
