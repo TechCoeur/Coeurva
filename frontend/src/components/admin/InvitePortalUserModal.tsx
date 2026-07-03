@@ -50,11 +50,11 @@ export function InvitePortalUserModal({ onClose, onSuccess }: Props) {
       toast.success(`Invite sent to ${email}`)
       onSuccess()
       onClose()
+      return
     } catch {
       setError('Network error. Please check your connection and try again.')
-    } finally {
-      setSubmitting(false)
     }
+    setSubmitting(false)
   }
 
   return (

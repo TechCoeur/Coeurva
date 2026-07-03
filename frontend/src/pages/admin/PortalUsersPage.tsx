@@ -153,27 +153,29 @@ export function PortalUsersPage() {
                     <td className="admin-table-cell">{fmt(u.lastLoginAt)}</td>
                     <td className="admin-table-cell">{fmt(u.createdAt)}</td>
                     {isAdmin && (
-                      <td className="admin-table-cell" style={{ display: 'flex', gap: 8 }}>
-                        {isPending && (
-                          <button
-                            className="admin-modal-btn admin-modal-btn--ghost"
-                            style={{ padding: '4px 10px', fontSize: 12 }}
-                            disabled={busyId === u.id}
-                            onClick={() => resendInvite(u)}
-                          >
-                            Resend Invite
-                          </button>
-                        )}
-                        {!isSelf && !isPending && (
-                          <button
-                            className="admin-modal-btn admin-modal-btn--ghost"
-                            style={{ padding: '4px 10px', fontSize: 12 }}
-                            disabled={busyId === u.id}
-                            onClick={() => toggleStatus(u)}
-                          >
-                            {u.isActive ? 'Suspend' : 'Reinstate'}
-                          </button>
-                        )}
+                      <td className="admin-table-cell">
+                        <div style={{ display: 'flex', gap: 8 }}>
+                          {isPending && (
+                            <button
+                              className="admin-modal-btn admin-modal-btn--ghost"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              disabled={busyId === u.id}
+                              onClick={() => resendInvite(u)}
+                            >
+                              Resend Invite
+                            </button>
+                          )}
+                          {!isSelf && !isPending && (
+                            <button
+                              className="admin-modal-btn admin-modal-btn--ghost"
+                              style={{ padding: '4px 10px', fontSize: 12 }}
+                              disabled={busyId === u.id}
+                              onClick={() => toggleStatus(u)}
+                            >
+                              {u.isActive ? 'Suspend' : 'Reinstate'}
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>
