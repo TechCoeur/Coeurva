@@ -7,7 +7,7 @@ namespace Coeurva.Api.Services;
 
 public enum ChainRecordStatus { Valid, Broken, Unknown }
 
-public record ChainRecordResult(int SequencePosition, string Id, ChainRecordStatus Status);
+public record ChainRecordResult(int SequencePosition, string Id, ChainRecordStatus Status, string SequenceNumber, string? StoredHash);
 
 public record ChainVerificationResult(
     bool IsValid,
@@ -69,7 +69,7 @@ public class ChainHashService(DapperContext dapperContext) : IChainHashService
             if (firstBrokenAt > 0)
             {
                 // Everything after the first broken link is unverifiable
-                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Unknown));
+                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Unknown, row.SequenceNumber, row.ChainHash));
                 continue;
             }
 
@@ -79,11 +79,11 @@ public class ChainHashService(DapperContext dapperContext) : IChainHashService
             {
                 firstBrokenAt = position;
                 brokenReason  = $"Hash mismatch at position {position} (id={row.Id}). Expected {expected}, stored {row.ChainHash}.";
-                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Broken));
+                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Broken, row.SequenceNumber, row.ChainHash));
             }
             else
             {
-                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Valid));
+                records.Add(new ChainRecordResult(position, row.Id, ChainRecordStatus.Valid, row.SequenceNumber, row.ChainHash));
                 previous = row.ChainHash!;
             }
         }

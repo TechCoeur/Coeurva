@@ -143,6 +143,7 @@ public class AdminTenantsController(
     IConfiguration configuration,
     IEmailService emailService,
     HttpClient httpClient,
+    IChainHashService chainHashService,
     ILogger<AdminTenantsController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -904,6 +905,48 @@ public class AdminTenantsController(
 
     // Note: user management actions (deactivation, role changes) are intentionally absent from
     // admin portal v1 — tenant owners manage their own users. Admin portal is investigative only.
+
+    [HttpGet("tenants/{tenantId:guid}/verify-chain")]
+    public async Task<IActionResult> VerifyChain(
+        Guid tenantId,
+        [FromQuery] string entity = "Invoice",
+        CancellationToken ct = default)
+    {
+        ChainVerificationResult result;
+        try
+        {
+            result = await chainHashService.VerifyChainAsync(tenantId, entity, ct);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+
+        var verified = result.Records.Count(r => r.Status == ChainRecordStatus.Valid);
+
+        return Ok(new
+        {
+            entity,
+            total = result.TotalRecords,
+            verified,
+            broken = result.TotalRecords - verified,
+            firstBrokenAt = result.FirstBrokenAt,
+            brokenReason = result.BrokenReason,
+            results = result.Records.Select(r => new
+            {
+                recordId = r.Id,
+                sequenceNumber = r.SequenceNumber,
+                sequencePosition = r.SequencePosition,
+                status = r.Status switch
+                {
+                    ChainRecordStatus.Valid   => "ok",
+                    ChainRecordStatus.Broken  => "broken",
+                    _                         => "downstream_broken",
+                },
+                storedHash = r.StoredHash,
+            }),
+        });
+    }
 
     [HttpGet("tenants/{tenantId:guid}/payments")]
     public async Task<IActionResult> GetTenantPayments(

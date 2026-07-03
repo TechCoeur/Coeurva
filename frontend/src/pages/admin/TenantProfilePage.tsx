@@ -1146,9 +1146,149 @@ const btnDangerStyle: React.CSSProperties = {
   alignSelf: 'flex-end',
 }
 
+// ── Chain Integrity Verification Tab ─────────────────────────────────────
+
+type ChainEntity = 'Invoice' | 'JournalEntry'
+type ChainRecordStatus = 'ok' | 'broken' | 'downstream_broken'
+
+interface ChainRecordEntry {
+  recordId: string
+  sequenceNumber: string
+  sequencePosition: number
+  status: ChainRecordStatus
+  storedHash: string | null
+}
+
+interface ChainVerificationResult {
+  entity: string
+  total: number
+  verified: number
+  broken: number
+  firstBrokenAt: number
+  brokenReason: string | null
+  results: ChainRecordEntry[]
+}
+
+const chainStatusIcon = (status: ChainRecordStatus) => {
+  switch (status) {
+    case 'ok': return '✓'
+    case 'broken': return '✗'
+    default: return '—'
+  }
+}
+
+const chainStatusMessage = (r: ChainRecordEntry) => {
+  switch (r.status) {
+    case 'ok': return 'Hash verified'
+    case 'broken': return 'Hash mismatch — tampering detected'
+    default: return 'Unverifiable — downstream of a broken link'
+  }
+}
+
+const truncateHash = (hash: string | null) =>
+  hash ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : '—'
+
+function ChainVerifyTab({ tenantId, session }: { tenantId: string; session: { access_token: string } | null }) {
+  const [entity, setEntity] = useState<ChainEntity>('Invoice')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<ChainVerificationResult | null>(null)
+
+  const runVerification = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch(
+        `${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/verify-chain?entity=${entity}`,
+        { headers: { Authorization: `Bearer ${session?.access_token}` } },
+      )
+      if (!res.ok) throw new Error('Failed to run chain verification.')
+      setResult(await res.json() as ChainVerificationResult)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to run chain verification.')
+      setResult(null)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const brokenRecord = result?.results.find(r => r.sequencePosition === result.firstBrokenAt)
+
+  return (
+    <div className="tp-tab-content">
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Entity</label>
+          <select
+            value={entity}
+            onChange={e => { setEntity(e.target.value as ChainEntity); setResult(null) }}
+            style={selectStyle}
+          >
+            <option value="Invoice">Invoices</option>
+            <option value="JournalEntry">Journal Entries</option>
+          </select>
+        </div>
+        <button onClick={runVerification} disabled={loading} style={btnPrimaryStyle}>
+          {loading ? 'Verifying…' : 'Run Verification'}
+        </button>
+      </div>
+
+      {loading && (
+        <div className="tp-loading" style={{ paddingTop: '1rem' }}>
+          <div className="admin-spinner" />
+          <span>Verifying chain…</span>
+        </div>
+      )}
+
+      {error && <div className="tp-error"><p>{error}</p></div>}
+
+      {!loading && result && (
+        <>
+          <div className="tp-metrics-grid">
+            <MetricCard label="Verified" value={result.verified.toLocaleString()} />
+            <MetricCard
+              label="Broken"
+              value={
+                <span style={{ color: result.broken > 0 ? '#b91c1c' : undefined }}>
+                  {result.broken.toLocaleString()}
+                </span>
+              }
+            />
+            <MetricCard label="Total" value={result.total.toLocaleString()} />
+          </div>
+
+          {result.broken > 0 && (
+            <div className="tp-chain-warning-banner">
+              ⚠ Chain broken at {brokenRecord?.sequenceNumber ?? `position ${result.firstBrokenAt}`} — tampering detected
+            </div>
+          )}
+
+          {result.results.length === 0 ? (
+            <div className="tp-empty">No records found for this entity.</div>
+          ) : (
+            <div className="tp-chain-results">
+              {result.results.map(r => (
+                <div
+                  key={r.recordId}
+                  className={`tp-chain-row${r.status !== 'ok' ? ' tp-chain-row--broken' : ''}`}
+                >
+                  <span className="tp-chain-row-icon">{chainStatusIcon(r.status)}</span>
+                  <span className="tp-mono tp-chain-row-id">{r.recordId}</span>
+                  <span className="tp-chain-row-msg">{chainStatusMessage(r)}</span>
+                  <span className="tp-mono tp-chain-row-hash">{truncateHash(r.storedHash)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 
-type Tab = 'overview' | 'subscription' | 'users' | 'activity'
+type Tab = 'overview' | 'subscription' | 'users' | 'activity' | 'chain-verify'
 
 export function TenantProfilePage() {
   const { tenantId } = useParams<{ tenantId: string }>()
@@ -1205,6 +1345,7 @@ export function TenantProfilePage() {
     { id: 'subscription', label: 'Subscription' },
     { id: 'users', label: `Users (${profile.userCount})` },
     { id: 'activity', label: 'Activity' },
+    { id: 'chain-verify', label: 'Chain Integrity' },
   ]
 
   return (
@@ -1287,6 +1428,7 @@ export function TenantProfilePage() {
       {tab === 'subscription' && <SubscriptionTab data={data} />}
       {tab === 'users' && <UsersTab tenantId={profile.tenantId} session={session} />}
       {tab === 'activity' && <ActivityTab tenantId={profile.tenantId} session={session} />}
+      {tab === 'chain-verify' && <ChainVerifyTab tenantId={profile.tenantId} session={session} />}
     </div>
   )
 }
