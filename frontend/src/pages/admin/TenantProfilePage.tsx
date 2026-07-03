@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAdminAuth } from '../../contexts/AdminAuthContext'
+import { useToast } from '../../contexts/ToastContext'
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -403,6 +404,186 @@ function ErrorsLogModal({ tenantId, session, onClose }: {
             <ErrorsTable errors={filtered} />
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+// ── Plan Override / Suspend / Reinstate Modals ────────────────────────────
+
+const PLAN_TIERS = ['Starter', 'Pro', 'Business', 'Enterprise']
+
+function OverridePlanModal({ tenantId, session, onClose, onSuccess }: {
+  tenantId: string
+  session: { access_token: string } | null
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const toast = useToast()
+  const [newPlan, setNewPlan] = useState(PLAN_TIERS[0])
+  const [expiresAt, setExpiresAt] = useState('')
+  const [reason, setReason] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async () => {
+    if (!reason.trim()) {
+      setError('A reason is required.')
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/plan-override`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({
+          new_plan: newPlan,
+          expires_at: expiresAt || null,
+          reason: reason.trim(),
+        }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error ?? 'Failed to override plan.')
+      }
+      toast.success('Plan override applied.')
+      onSuccess()
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to override plan.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="admin-modal-overlay" onClick={onClose}>
+      <div className="admin-modal" onClick={e => e.stopPropagation()}>
+        <div className="admin-modal-header">
+          <div className="admin-modal-title">Override Plan</div>
+          <button className="admin-modal-close" onClick={onClose}>×</button>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>New Plan</label>
+            <select value={newPlan} onChange={e => setNewPlan(e.target.value)} style={selectStyle}>
+              {PLAN_TIERS.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Expiry Date (optional)</label>
+            <input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} style={inputStyle} />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>Reason (required)</label>
+            <textarea
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              rows={3}
+              style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
+            />
+          </div>
+
+          <div style={{ fontSize: 11, color: '#94a3b8' }}>
+            This action will be logged against your admin account.
+          </div>
+
+          {error && <div className="tp-error" style={{ padding: 0 }}><p>{error}</p></div>}
+
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
+            <button onClick={onClose} style={btnSecondaryStyle} disabled={loading}>Cancel</button>
+            <button onClick={submit} style={btnPrimaryStyle} disabled={loading}>
+              {loading ? 'Applying…' : 'Confirm'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SuspendReinstateModal({ tenantId, session, mode, onClose, onSuccess }: {
+  tenantId: string
+  session: { access_token: string } | null
+  mode: 'suspend' | 'reinstate'
+  onClose: () => void
+  onSuccess: () => void
+}) {
+  const toast = useToast()
+  const [reason, setReason] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async () => {
+    if (mode === 'suspend' && !reason.trim()) {
+      setError('A reason is required.')
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const path = mode === 'suspend' ? 'suspend' : 'reinstate'
+      const res = await fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` },
+        body: mode === 'suspend' ? JSON.stringify({ reason: reason.trim() }) : undefined,
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error ?? `Failed to ${mode} tenant.`)
+      }
+      toast.success(mode === 'suspend' ? 'Tenant suspended.' : 'Tenant reinstated.')
+      onSuccess()
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Failed to ${mode} tenant.`)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="admin-modal-overlay" onClick={onClose}>
+      <div className="admin-modal" onClick={e => e.stopPropagation()}>
+        <div className="admin-modal-header">
+          <div className="admin-modal-title">{mode === 'suspend' ? 'Suspend Account' : 'Reinstate Account'}</div>
+          <button className="admin-modal-close" onClick={onClose}>×</button>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>
+              Reason {mode === 'suspend' ? '(required)' : '(optional)'}
+            </label>
+            <textarea
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              rows={3}
+              style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
+            />
+          </div>
+
+          <div style={{ fontSize: 11, color: '#94a3b8' }}>
+            This action will be logged against your admin account.
+          </div>
+
+          {error && <div className="tp-error" style={{ padding: 0 }}><p>{error}</p></div>}
+
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', paddingTop: 4 }}>
+            <button onClick={onClose} style={btnSecondaryStyle} disabled={loading}>Cancel</button>
+            <button
+              onClick={submit}
+              style={mode === 'suspend' ? btnDangerStyle : btnPrimaryStyle}
+              disabled={loading}
+            >
+              {loading ? 'Working…' : 'Confirm'}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -957,6 +1138,11 @@ const btnExportStyle: React.CSSProperties = {
   fontSize: 13, padding: '6px 14px', borderRadius: 6, border: '1px solid #1A7A48',
   background: '#fff', color: '#1A7A48', cursor: 'pointer', fontWeight: 600, alignSelf: 'flex-end',
 }
+const btnDangerStyle: React.CSSProperties = {
+  fontSize: 13, padding: '6px 14px', borderRadius: 6, border: 'none',
+  background: '#b91c1c', color: '#fff', cursor: 'pointer', fontWeight: 600,
+  alignSelf: 'flex-end',
+}
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
@@ -970,8 +1156,9 @@ export function TenantProfilePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('overview')
+  const [modal, setModal] = useState<'override' | 'suspend' | 'reinstate' | null>(null)
 
-  useEffect(() => {
+  const loadProfile = () => {
     if (!tenantId) return
     setLoading(true)
     setError(null)
@@ -987,7 +1174,10 @@ export function TenantProfilePage() {
       .then(setData)
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
-  }, [tenantId, session])
+  }
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(loadProfile, [tenantId, session])
 
   if (loading) {
     return (
@@ -1046,10 +1236,36 @@ export function TenantProfilePage() {
             )}
           </div>
         </div>
+        <div className="tp-header-actions" style={{ display: 'flex', gap: 8 }}>
+          <button style={btnSecondaryStyle} onClick={() => setModal('override')}>Override Plan</button>
+          {profile.isActive ? (
+            <button style={btnDangerStyle} onClick={() => setModal('suspend')}>Suspend Account</button>
+          ) : (
+            <button style={btnPrimaryStyle} onClick={() => setModal('reinstate')}>Reinstate Account</button>
+          )}
+        </div>
         <div className="tp-header-date">
           Member since {fmtDate(profile.createdAt)}
         </div>
       </div>
+
+      {modal === 'override' && (
+        <OverridePlanModal
+          tenantId={profile.tenantId}
+          session={session}
+          onClose={() => setModal(null)}
+          onSuccess={loadProfile}
+        />
+      )}
+      {(modal === 'suspend' || modal === 'reinstate') && (
+        <SuspendReinstateModal
+          tenantId={profile.tenantId}
+          session={session}
+          mode={modal}
+          onClose={() => setModal(null)}
+          onSuccess={loadProfile}
+        />
+      )}
 
       {/* Tabs */}
       <div className="tp-tabs">

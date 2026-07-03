@@ -39,12 +39,19 @@ public class TenantMiddleware(RequestDelegate next)
 
         var tenant = await db.Tenants
             .AsNoTracking()
-            .FirstOrDefaultAsync(t => t.Slug == slug.ToString().ToLowerInvariant() && t.IsActive);
+            .FirstOrDefaultAsync(t => t.Slug == slug.ToString().ToLowerInvariant());
 
         if (tenant is null)
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;
             await context.Response.WriteAsJsonAsync(new { error = "Tenant not found or inactive." });
+            return;
+        }
+
+        if (!tenant.IsActive)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "Account suspended", reason = tenant.SuspensionReason });
             return;
         }
 

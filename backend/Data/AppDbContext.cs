@@ -58,6 +58,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
             entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
             entity.Property(e => e.SuspensionReason).HasColumnName("suspension_reason");
             entity.Property(e => e.SuspendedAt).HasColumnName("suspended_at");
+            entity.Property(e => e.PlanOverrideTier).HasColumnName("plan_override_tier").HasMaxLength(50);
+            entity.Property(e => e.PlanOverrideExpiresAt).HasColumnName("plan_override_expires_at");
             entity.Property(e => e.OnboardedByEmail).HasColumnName("onboarded_by_email").HasMaxLength(254);
             entity.HasMany(e => e.Invites).WithOne(i => i.Tenant).HasForeignKey(i => i.TenantId);
             entity.HasOne(e => e.Subscription).WithOne(s => s.Tenant).HasForeignKey<TenantSubscription>(s => s.TenantId);

@@ -780,6 +780,15 @@ namespace Coeurva.Api.Data.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("phone");
 
+                    b.Property<DateTime?>("PlanOverrideExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("plan_override_expires_at");
+
+                    b.Property<string>("PlanOverrideTier")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("plan_override_tier");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(100)

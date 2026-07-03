@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type React from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
+import { ToastProvider } from '../contexts/ToastContext'
 import techcoeurMark from '../assets/TechCoeur.png'
 
 interface NavItem {
@@ -110,6 +111,7 @@ export function AdminLayout() {
   const badges: Record<string, number> = { errors: errorCount, tickets: ticketCount }
 
   return (
+    <ToastProvider>
     <div className="admin-shell">
       <aside className="admin-sidebar">
         {/* Logo */}
@@ -182,5 +184,6 @@ export function AdminLayout() {
         </main>
       </div>
     </div>
+    </ToastProvider>
   )
 }

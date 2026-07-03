@@ -39,6 +39,10 @@ public class Tenant : BaseEntity
     public string? SuspensionReason { get; set; }
     public DateTime? SuspendedAt { get; set; }
 
+    /// <summary>Plan tier temporarily forced by an admin override (bypasses subscription billing plan).</summary>
+    public string? PlanOverrideTier { get; set; }
+    public DateTime? PlanOverrideExpiresAt { get; set; }
+
     public ICollection<TenantInvite> Invites { get; set; } = [];
     public TenantSubscription? Subscription { get; set; }
     public ICollection<OnboardingToken> OnboardingTokens { get; set; } = [];

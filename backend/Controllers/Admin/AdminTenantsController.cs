@@ -127,6 +127,13 @@ public record ResolveTicketRequest(
     string BusinessName,
     string PlanTier);
 
+public record PlanOverrideRequest(
+    string NewPlan,
+    DateTime? ExpiresAt,
+    string Reason);
+
+public record SuspendTenantRequest(string Reason);
+
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Policies.AdminOnly)]
@@ -141,6 +148,12 @@ public class AdminTenantsController(
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    private static readonly JsonSerializerOptions AuditJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
@@ -927,5 +940,158 @@ public class AdminTenantsController(
             pageSize,
             items = rows,
         });
+    }
+
+    // ── Manual subscription management ────────────────────────────────────────
+
+    private static readonly string[] ValidPlanOverrideTiers = ["Starter", "Pro", "Business", "Enterprise"];
+
+    [HttpPost("tenants/{tenantId:guid}/plan-override")]
+    public async Task<IActionResult> OverridePlan(
+        Guid tenantId,
+        [FromBody] PlanOverrideRequest request,
+        CancellationToken ct)
+    {
+        if (!ValidPlanOverrideTiers.Contains(request.NewPlan, StringComparer.OrdinalIgnoreCase))
+            return BadRequest(new { error = "new_plan must be one of Starter, Pro, Business, Enterprise." });
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { error = "Reason is required." });
+
+        using var conn = dapperContext.CreateConnection();
+
+        var oldPlan = await conn.ExecuteScalarAsync<string?>(
+            "SELECT plan_tier FROM public.tenant_subscriptions WHERE tenant_id = @TenantId",
+            new { TenantId = tenantId });
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+        if (!exists) return NotFound(new { error = "Tenant not found." });
+
+        var now = DateTime.UtcNow;
+
+        await conn.ExecuteAsync("""
+            UPDATE public.tenants
+            SET plan_override_tier = @NewPlan, plan_override_expires_at = @ExpiresAt, updated_at = @Now
+            WHERE id = @TenantId
+            """,
+            new { TenantId = tenantId, NewPlan = request.NewPlan, request.ExpiresAt, Now = now });
+
+        await conn.ExecuteAsync("""
+            UPDATE public.tenant_subscriptions
+            SET plan_tier = @NewPlan, updated_at = @Now
+            WHERE tenant_id = @TenantId
+            """,
+            new { TenantId = tenantId, NewPlan = request.NewPlan, Now = now });
+
+        await WriteAuditLogAsync(conn, tenantId, "PLAN_OVERRIDE", "TenantPlan", tenantId,
+            beforeSnapshot: new { planTier = oldPlan },
+            afterSnapshot: new { planTier = request.NewPlan, expiresAt = request.ExpiresAt, reason = request.Reason },
+            ct);
+
+        logger.LogInformation("Admin overrode plan for tenant {TenantId} to {NewPlan}", tenantId, request.NewPlan);
+
+        return Ok(new { message = "Plan override applied." });
+    }
+
+    [HttpPost("tenants/{tenantId:guid}/suspend")]
+    public async Task<IActionResult> SuspendTenant(
+        Guid tenantId,
+        [FromBody] SuspendTenantRequest request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { error = "Reason is required." });
+
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+        if (!exists) return NotFound(new { error = "Tenant not found." });
+
+        var now = DateTime.UtcNow;
+
+        await conn.ExecuteAsync("""
+            UPDATE public.tenants
+            SET is_active = FALSE, suspension_reason = @Reason, suspended_at = @Now, updated_at = @Now
+            WHERE id = @TenantId
+            """,
+            new { TenantId = tenantId, request.Reason, Now = now });
+
+        await WriteAuditLogAsync(conn, tenantId, "SUSPEND", "Tenant", tenantId,
+            beforeSnapshot: new { isActive = true },
+            afterSnapshot: new { isActive = false, suspensionReason = request.Reason },
+            ct);
+
+        logger.LogInformation("Admin suspended tenant {TenantId}", tenantId);
+
+        return Ok(new { message = "Tenant suspended." });
+    }
+
+    [HttpPost("tenants/{tenantId:guid}/reinstate")]
+    public async Task<IActionResult> ReinstateTenant(Guid tenantId, CancellationToken ct)
+    {
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+        if (!exists) return NotFound(new { error = "Tenant not found." });
+
+        var now = DateTime.UtcNow;
+
+        await conn.ExecuteAsync("""
+            UPDATE public.tenants
+            SET is_active = TRUE, suspension_reason = NULL, suspended_at = NULL, updated_at = @Now
+            WHERE id = @TenantId
+            """,
+            new { TenantId = tenantId, Now = now });
+
+        await WriteAuditLogAsync(conn, tenantId, "REINSTATE", "Tenant", tenantId,
+            beforeSnapshot: new { isActive = false },
+            afterSnapshot: new { isActive = true },
+            ct);
+
+        logger.LogInformation("Admin reinstated tenant {TenantId}", tenantId);
+
+        return Ok(new { message = "Tenant reinstated." });
+    }
+
+    private async Task WriteAuditLogAsync(
+        System.Data.IDbConnection conn,
+        Guid tenantId,
+        string action,
+        string entityType,
+        Guid entityId,
+        object? beforeSnapshot,
+        object? afterSnapshot,
+        CancellationToken ct)
+    {
+        var adminUserIdRaw = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? User.FindFirst("sub")?.Value;
+        Guid? adminUserId = Guid.TryParse(adminUserIdRaw, out var uid) ? uid : null;
+
+        await conn.ExecuteAsync("""
+            INSERT INTO audit_logs
+                (id, tenant_id, sub_account_id, user_id, action, entity_type, entity_id,
+                 before_snapshot, after_snapshot, ip_address, created_at)
+            VALUES
+                (@Id, @TenantId, NULL, @UserId, @Action, @EntityType, @EntityId,
+                 @BeforeSnapshot::jsonb, @AfterSnapshot::jsonb, @IpAddress, @Now)
+            """,
+            new
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = adminUserId,
+                Action = action,
+                EntityType = entityType,
+                EntityId = entityId,
+                BeforeSnapshot = beforeSnapshot is null ? null : JsonSerializer.Serialize(beforeSnapshot, AuditJsonOptions),
+                AfterSnapshot = afterSnapshot is null ? null : JsonSerializer.Serialize(afterSnapshot, AuditJsonOptions),
+                IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Now = DateTime.UtcNow,
+            });
     }
 }
