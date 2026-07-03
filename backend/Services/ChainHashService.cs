@@ -73,7 +73,8 @@ public class ChainHashService(DapperContext dapperContext) : IChainHashService
                 continue;
             }
 
-            var expected = ComputeHash(row.Id, row.SequenceNumber, row.Amount, row.EntityDate, previous);
+            var entityDate = new DateTimeOffset(DateTime.SpecifyKind(row.EntityDate, DateTimeKind.Utc));
+            var expected = ComputeHash(row.Id, row.SequenceNumber, row.Amount, entityDate, previous);
 
             if (!string.Equals(row.ChainHash, expected, StringComparison.OrdinalIgnoreCase))
             {
@@ -104,5 +105,5 @@ public class ChainHashService(DapperContext dapperContext) : IChainHashService
             _ => throw new ArgumentException($"Unknown entity type for chain verification: '{entity}'.")
         };
 
-    private sealed record ChainRow(string Id, string SequenceNumber, decimal Amount, DateTimeOffset EntityDate, string? ChainHash);
+    private sealed record ChainRow(string Id, string SequenceNumber, decimal Amount, DateTime EntityDate, string? ChainHash);
 }
