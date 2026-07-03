@@ -26,6 +26,9 @@ public class RecurringInvoiceService(IServiceScopeFactory scopeFactory, ILogger<
             catch (Exception ex)
             {
                 logger.LogError(ex, "Recurring invoice generation run failed.");
+                using var errorScope = scopeFactory.CreateScope();
+                var errorLoggingService = errorScope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
+                await errorLoggingService.LogAsync(null, ex.GetType().Name, nameof(RecurringInvoiceService), ex.Message, ex.StackTrace, null, stoppingToken);
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
@@ -38,6 +41,7 @@ public class RecurringInvoiceService(IServiceScopeFactory scopeFactory, ILogger<
         var invoiceRepository = scope.ServiceProvider.GetRequiredService<IInvoiceRepository>();
         var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
         var dapperContext = scope.ServiceProvider.GetRequiredService<DapperContext>();
+        var errorLoggingService = scope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var dueSchedules = await scheduleRepository.GetDueAsync(today, cancellationToken);
@@ -51,6 +55,7 @@ public class RecurringInvoiceService(IServiceScopeFactory scopeFactory, ILogger<
             catch (Exception ex)
             {
                 logger.LogError(ex, "Failed to generate recurring invoice for schedule {ScheduleId}.", schedule.Id);
+                await errorLoggingService.LogAsync(schedule.TenantId, ex.GetType().Name, nameof(RecurringInvoiceService), ex.Message, ex.StackTrace, null, cancellationToken);
             }
         }
     }

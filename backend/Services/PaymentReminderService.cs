@@ -24,6 +24,9 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
             catch (Exception ex)
             {
                 logger.LogError(ex, "Payment reminder run failed.");
+                using var errorScope = scopeFactory.CreateScope();
+                var errorLoggingService = errorScope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
+                await errorLoggingService.LogAsync(null, ex.GetType().Name, nameof(PaymentReminderService), ex.Message, ex.StackTrace, null, stoppingToken);
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
@@ -37,6 +40,7 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
         var emailService = scope.ServiceProvider.GetRequiredService<IEmailService>();
         var configuration = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var dapperContext = scope.ServiceProvider.GetRequiredService<DapperContext>();
+        var errorLoggingService = scope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
 
         var rules = await reminderRuleRepository.GetAllEnabledAsync(cancellationToken);
 
@@ -50,6 +54,7 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
             catch (Exception ex)
             {
                 logger.LogError(ex, "Failed to query due invoices for reminder rule {RuleId}.", rule.Id);
+                await errorLoggingService.LogAsync(rule.TenantId, ex.GetType().Name, nameof(PaymentReminderService), ex.Message, ex.StackTrace, null, cancellationToken);
                 continue;
             }
 
@@ -104,6 +109,7 @@ public class PaymentReminderService(IServiceScopeFactory scopeFactory, ILogger<P
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Failed to send reminder for invoice {InvoiceId} under rule {RuleId}.", invoice.Id, rule.Id);
+                    await errorLoggingService.LogAsync(invoice.TenantId, ex.GetType().Name, nameof(PaymentReminderService), ex.Message, ex.StackTrace, null, cancellationToken);
                 }
             }
         }

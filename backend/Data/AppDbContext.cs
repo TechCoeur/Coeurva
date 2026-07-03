@@ -25,6 +25,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<OnboardingToken> OnboardingTokens => Set<OnboardingToken>();
     public DbSet<OnboardingTicket> OnboardingTickets => Set<OnboardingTicket>();
+    public DbSet<AppError> AppErrors => Set<AppError>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

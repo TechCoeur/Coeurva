@@ -7,7 +7,10 @@ namespace Coeurva.Api.Services;
 /// <summary>
 /// Daily sweep that flips sent/viewed invoices past their due date to 'overdue'.
 /// </summary>
-public class OverdueInvoiceService(DapperContext dapperContext, ILogger<OverdueInvoiceService> logger) : BackgroundService
+public class OverdueInvoiceService(
+    DapperContext dapperContext,
+    IErrorLoggingService errorLoggingService,
+    ILogger<OverdueInvoiceService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -23,6 +26,7 @@ public class OverdueInvoiceService(DapperContext dapperContext, ILogger<OverdueI
             catch (Exception ex)
             {
                 logger.LogError(ex, "Overdue invoice sweep failed.");
+                await errorLoggingService.LogAsync(null, ex.GetType().Name, nameof(OverdueInvoiceService), ex.Message, ex.StackTrace, null, stoppingToken);
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }

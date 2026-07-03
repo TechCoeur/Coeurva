@@ -67,6 +67,15 @@ public record ActivityLogEntry(
     string? PerformerName,
     string? PerformerEmail);
 
+public record AppErrorEntry(
+    Guid Id,
+    string ErrorType,
+    string Source,
+    string Message,
+    string? StackTrace,
+    int? HttpStatus,
+    DateTime OccurredAt);
+
 public record TenantUserEntry(
     Guid UserId,
     string FullName,
@@ -755,6 +764,43 @@ public class AdminTenantsController(
             filterParams);
 
         return Ok(new { totalCount, page, pageSize, entries });
+    }
+
+    [HttpGet("tenants/{tenantId:guid}/errors")]
+    public async Task<IActionResult> GetTenantErrors(Guid tenantId, [FromQuery] int days = 30)
+    {
+        if (days > 365) days = 365;
+
+        using var conn = dapperContext.CreateConnection();
+
+        var exists = await conn.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS(SELECT 1 FROM public.tenants WHERE id = @TenantId)",
+            new { TenantId = tenantId });
+
+        if (!exists)
+            return NotFound(new { error = "Tenant not found." });
+
+        var since = DateTime.UtcNow.AddDays(-days);
+
+        var entries = await conn.QueryAsync<AppErrorEntry>(
+            """
+            SELECT
+                id           AS Id,
+                error_type   AS ErrorType,
+                source       AS Source,
+                message      AS Message,
+                stack_trace  AS StackTrace,
+                http_status  AS HttpStatus,
+                occurred_at  AS OccurredAt
+            FROM public.app_errors
+            WHERE tenant_id = @TenantId AND occurred_at >= @Since
+            ORDER BY occurred_at DESC
+            """,
+            new { TenantId = tenantId, Since = since });
+
+        var list = entries.ToList();
+
+        return Ok(new { count = list.Count, errors = list });
     }
 
     [HttpGet("tenants/{tenantId:guid}/activity/export")]

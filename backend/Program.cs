@@ -85,6 +85,9 @@ builder.Services.AddScoped<ITenantContext, TenantContext>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditService, AuditService>();
 
+// Error logging service — records unhandled exceptions and background job failures
+builder.Services.AddScoped<IErrorLoggingService, ErrorLoggingService>();
+
 // Chain hash service + repositories
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();
 builder.Services.AddSingleton<ICurrencyService, CurrencyService>();
@@ -347,6 +350,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.UseAuthentication();
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<RoleMiddleware>();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseAuthorization();
 
 // Hangfire dashboard — basic-auth protected, no tenant/role middleware applies

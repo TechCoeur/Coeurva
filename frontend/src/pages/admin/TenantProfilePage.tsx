@@ -108,7 +108,7 @@ function SuspensionBanner({ reason, since }: { reason: string | null; since: str
   )
 }
 
-function OverviewTab({ data }: { data: ProfileData }) {
+function OverviewTab({ data, tenantId, session }: { data: ProfileData; tenantId: string; session: { access_token: string } | null }) {
   const { profile } = data
   const seatPct = profile.seatLimit > 0
     ? Math.round((profile.userCount / profile.seatLimit) * 100)
@@ -171,6 +171,238 @@ function OverviewTab({ data }: { data: ProfileData }) {
             </span>
           </div>
         </div>
+      </div>
+
+      <ErrorsSection tenantId={tenantId} session={session} />
+    </div>
+  )
+}
+
+// ── Errors Section (Overview tab) ────────────────────────────────────────────
+
+interface AppErrorEntry {
+  id: string
+  errorType: string
+  source: string
+  message: string
+  stackTrace: string | null
+  httpStatus: number | null
+  occurredAt: string
+}
+
+interface ErrorsResponse {
+  count: number
+  errors: AppErrorEntry[]
+}
+
+function ErrorMessageCell({ message }: { message: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const truncated = message.length > 80
+  const shown = expanded || !truncated ? message : message.slice(0, 80) + '…'
+
+  return (
+    <span style={{ fontSize: 12 }}>
+      {shown}
+      {truncated && (
+        <button
+          onClick={() => setExpanded(x => !x)}
+          style={{ marginLeft: 6, fontSize: 11, color: '#14408C', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+        >
+          {expanded ? 'less' : 'more'}
+        </button>
+      )}
+    </span>
+  )
+}
+
+function ErrorsTable({ errors }: { errors: AppErrorEntry[] }) {
+  return (
+    <div className="admin-table-wrap">
+      <table className="admin-table">
+        <thead>
+          <tr>
+            <th className="admin-table-th" style={{ width: 160 }}>Timestamp</th>
+            <th className="admin-table-th" style={{ width: 120 }}>Type</th>
+            <th className="admin-table-th" style={{ width: 160 }}>Source</th>
+            <th className="admin-table-th">Message</th>
+            <th className="admin-table-th" style={{ width: 70 }}>HTTP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {errors.map(e => (
+            <tr key={e.id} className="admin-table-row">
+              <td className="admin-table-cell" style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>
+                {fmtDateTime(e.occurredAt)}
+              </td>
+              <td className="admin-table-cell" style={{ fontSize: 12 }}>{e.errorType}</td>
+              <td className="admin-table-cell" style={{ fontSize: 12, fontFamily: 'monospace' }}>{e.source}</td>
+              <td className="admin-table-cell"><ErrorMessageCell message={e.message} /></td>
+              <td className="admin-table-cell" style={{ fontSize: 12 }}>{e.httpStatus ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function ErrorsSection({ tenantId, session }: { tenantId: string; session: { access_token: string } | null }) {
+  const [data, setData] = useState<ErrorsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [showModal, setShowModal] = useState(false)
+
+  useEffect(() => {
+    setLoading(true)
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/errors?days=30`, {
+      headers: { Authorization: `Bearer ${session?.access_token}` },
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error('Failed to load errors.')
+        return res.json() as Promise<ErrorsResponse>
+      })
+      .then(setData)
+      .catch(() => setData(null))
+      .finally(() => setLoading(false))
+  }, [tenantId, session])
+
+  const count = data?.count ?? 0
+  const recent = (data?.errors ?? []).slice(0, 5)
+
+  return (
+    <div className="tp-section">
+      <div className="tp-section-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        Errors (last 30 days)
+        {!loading && (
+          <span style={{
+            fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 12,
+            background: count > 0 ? '#fee2e2' : '#dcfce7',
+            color: count > 0 ? '#b91c1c' : '#15803d',
+          }}>
+            {count > 0 ? `${count} error${count === 1 ? '' : 's'}` : '✓ 0 errors'}
+          </span>
+        )}
+      </div>
+
+      {loading ? (
+        <div className="tp-loading" style={{ paddingTop: '1rem' }}>
+          <div className="admin-spinner" />
+          <span>Loading errors…</span>
+        </div>
+      ) : recent.length === 0 ? (
+        <div className="tp-empty">No errors in the last 30 days.</div>
+      ) : (
+        <>
+          <ErrorsTable errors={recent} />
+          <button
+            onClick={() => setShowModal(true)}
+            style={{ alignSelf: 'flex-start', fontSize: 12, color: '#14408C', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 600 }}
+          >
+            View all errors →
+          </button>
+        </>
+      )}
+
+      {showModal && (
+        <ErrorsLogModal tenantId={tenantId} session={session} onClose={() => setShowModal(false)} />
+      )}
+    </div>
+  )
+}
+
+function ErrorsLogModal({ tenantId, session, onClose }: {
+  tenantId: string
+  session: { access_token: string } | null
+  onClose: () => void
+}) {
+  const [days, setDays] = useState(30)
+  const [filterType, setFilterType] = useState('')
+  const [data, setData] = useState<ErrorsResponse | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLoading(true)
+    setError(null)
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/tenants/${tenantId}/errors?days=${days}`, {
+      headers: { Authorization: `Bearer ${session?.access_token}` },
+    })
+      .then(async res => {
+        if (!res.ok) throw new Error('Failed to load errors.')
+        return res.json() as Promise<ErrorsResponse>
+      })
+      .then(setData)
+      .catch(e => setError(e.message))
+      .finally(() => setLoading(false))
+  }, [tenantId, session, days])
+
+  const errorTypes = Array.from(new Set((data?.errors ?? []).map(e => e.errorType))).sort()
+  const filtered = (data?.errors ?? []).filter(e => !filterType || e.errorType === filterType)
+
+  const exportCsv = () => {
+    const escape = (v: string) => `"${v.replace(/"/g, '""')}"`
+    const header = 'Timestamp (UTC),Type,Source,Message,HTTP Status\n'
+    const rows = filtered.map(e => [
+      new Date(e.occurredAt).toISOString(),
+      escape(e.errorType),
+      escape(e.source),
+      escape(e.message),
+      e.httpStatus ?? '',
+    ].join(','))
+    const blob = new Blob([header + rows.join('\n')], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `errors-${tenantId}-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  return (
+    <div className="admin-modal-overlay" onClick={onClose}>
+      <div className="admin-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 820, width: '90%' }}>
+        <div className="admin-modal-header">
+          <div className="admin-modal-title">All Errors</div>
+          <button className="admin-modal-close" onClick={onClose}>×</button>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', padding: '12px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Time Range</label>
+            <select value={days} onChange={e => setDays(Number(e.target.value))} style={selectStyle}>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+              <option value={365}>Last 365 days</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>Error Type</label>
+            <select value={filterType} onChange={e => setFilterType(e.target.value)} style={selectStyle}>
+              <option value="">All types</option>
+              {errorTypes.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <button onClick={exportCsv} disabled={filtered.length === 0} style={btnExportStyle}>
+              ↓ Export CSV
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="tp-loading" style={{ paddingTop: '1rem' }}>
+            <div className="admin-spinner" />
+            <span>Loading errors…</span>
+          </div>
+        ) : error ? (
+          <div className="tp-error"><p>{error}</p></div>
+        ) : filtered.length === 0 ? (
+          <div className="tp-empty">No errors found for the selected filters.</div>
+        ) : (
+          <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+            <ErrorsTable errors={filtered} />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -833,7 +1065,7 @@ export function TenantProfilePage() {
       </div>
 
       {/* Tab content */}
-      {tab === 'overview' && <OverviewTab data={data} />}
+      {tab === 'overview' && <OverviewTab data={data} tenantId={profile.tenantId} session={session} />}
       {tab === 'subscription' && <SubscriptionTab data={data} />}
       {tab === 'users' && <UsersTab tenantId={profile.tenantId} session={session} />}
       {tab === 'activity' && <ActivityTab tenantId={profile.tenantId} session={session} />}
