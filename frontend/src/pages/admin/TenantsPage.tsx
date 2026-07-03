@@ -1,10 +1,13 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { TenantSearch } from '../../components/admin/TenantSearch'
 import { OnboardTenantModal } from '../../components/admin/OnboardTenantModal'
 
 export function TenantsPage() {
   const [showOnboard, setShowOnboard] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [searchParams] = useSearchParams()
+  const initialPlan = searchParams.get('plan')
 
   return (
     <div>
@@ -24,7 +27,7 @@ export function TenantsPage() {
         </button>
       </div>
 
-      <TenantSearch key={refreshKey} />
+      <TenantSearch key={refreshKey} initialPlan={initialPlan} />
 
       {showOnboard && (
         <OnboardTenantModal

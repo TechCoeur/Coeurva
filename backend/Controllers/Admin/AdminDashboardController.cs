@@ -15,6 +15,15 @@ public record DashboardStats(
     int PendingOnboarding,
     int CancelledOnboarding);
 
+public record RecentErrorRow(
+    DateTime Time,
+    string TenantName,
+    string TenantCode,
+    string Source,
+    string Message,
+    int? HttpStatus,
+    bool IsJob);
+
 public record PlanBreakdown(
     int Starter,
     int Pro,
@@ -67,7 +76,9 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                     AND t.onboarding_completed = true
                 )::int                                                              AS ActiveLast30Days,
                 COUNT(*) FILTER (WHERE t.onboarding_completed = true)::int        AS TotalTenantsForPct,
-                0                                                                   AS FailedJobsLast24H,
+                (SELECT COUNT(*)::int FROM public.app_errors
+                 WHERE http_status IS NULL
+                   AND occurred_at >= NOW() - INTERVAL '24 hours')                 AS FailedJobsLast24H,
                 COUNT(*) FILTER (WHERE t.onboarding_completed = false)::int       AS PendingOnboarding,
                 (SELECT COUNT(*)::int FROM public.onboarding_cancellations)        AS CancelledOnboarding,
                 (SELECT COUNT(*)::int FROM public.tenants
@@ -105,11 +116,35 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
                 ON (t.created_at AT TIME ZONE 'Asia/Manila')::date = gs.day::date
             GROUP BY gs.day
             ORDER BY gs.day;
+
+            -- 4. Errors in the last 24h (platform-wide)
+            SELECT
+                COUNT(*)::int                          AS Count,
+                COUNT(DISTINCT ae.tenant_id)::int       AS TenantsAffected
+            FROM public.app_errors ae
+            WHERE ae.occurred_at >= NOW() - INTERVAL '24 hours';
+
+            -- 5. Most recent errors in the last 24h, for the table
+            SELECT
+                ae.occurred_at                          AS Time,
+                COALESCE(t.name, 'Platform')             AS TenantName,
+                COALESCE(t.id::text, '')                 AS TenantCode,
+                ae.source                                AS Source,
+                ae.message                               AS Message,
+                ae.http_status                           AS HttpStatus,
+                (ae.http_status IS NULL)                 AS IsJob
+            FROM public.app_errors ae
+            LEFT JOIN public.tenants t ON t.id = ae.tenant_id
+            WHERE ae.occurred_at >= NOW() - INTERVAL '24 hours'
+            ORDER BY ae.occurred_at DESC
+            LIMIT 20;
             """);
 
-        var statsRaw  = await multi.ReadSingleAsync<dynamic>();
-        var plans     = await multi.ReadSingleAsync<PlanBreakdown>();
-        var dailyRows = await multi.ReadAsync<(DateTime Day, int Count)>();
+        var statsRaw     = await multi.ReadSingleAsync<dynamic>();
+        var plans        = await multi.ReadSingleAsync<PlanBreakdown>();
+        var dailyRows    = await multi.ReadAsync<(DateTime Day, int Count)>();
+        var errorSummary = await multi.ReadSingleAsync<(int Count, int TenantsAffected)>();
+        var recentErrors = await multi.ReadAsync<RecentErrorRow>();
 
         var stats = new DashboardStats(
             (int)statsRaw.totaltenants,
@@ -128,12 +163,33 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
         var last7  = daily.Sum(d => d.Count);
         var last30 = (int)statsRaw.last30;
 
+        var overallHealth =
+            errorSummary.Count > 20 ? "outage" :
+            errorSummary.Count >= 5 || stats.FailedJobsLast24H > 0 ? "degraded" :
+            "operational";
+
         return Ok(new
         {
             stats,
             plans,
             registrations = new { last7, last30, daily },
-            errors = new { count = 0, tenantsAffected = 0, recent = Array.Empty<object>() },
+            errors = new
+            {
+                count = errorSummary.Count,
+                tenantsAffected = errorSummary.TenantsAffected,
+                recent = recentErrors.Select(e => new
+                {
+                    time = e.Time,
+                    tenantName = e.TenantName,
+                    tenantCode = e.TenantCode,
+                    source = e.Source,
+                    message = e.Message,
+                    httpStatus = e.HttpStatus?.ToString(),
+                    isJob = e.IsJob,
+                }),
+            },
+            overallHealth,
+            lastRefreshed = DateTime.UtcNow,
         });
     }
 

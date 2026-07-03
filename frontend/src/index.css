@@ -1159,6 +1159,28 @@ body {
 }
 .admin-search-clear:hover { color: #64748b; }
 
+.admin-plan-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.admin-plan-filter-chip button {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+}
+
 .admin-search-hint {
   display: flex;
   flex-direction: column;
@@ -1702,6 +1724,32 @@ body {
 .dash-refresh-btn:hover { background: #f8fafc; }
 .dash-refresh-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .dash-last-updated { font-size: 12px; color: #94a3b8; }
+
+/* Health banner */
+.dash-health-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-radius: 10px;
+  border: 1px solid;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+.dash-health-banner--operational { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.dash-health-banner--degraded    { background: #fff8f0; border-color: #fde68a; color: #b45309; }
+.dash-health-banner--outage      { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.dash-health-banner-link {
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+}
 
 /* Stat cards row */
 .dash-stat-row {

@@ -68,6 +68,7 @@ export default function App() {
           <Route path="dashboard" element={<AdminDashboardPage />} />
           {/* Remaining admin pages are stubs — routes reserved for future pages */}
           <Route path="infrastructure" element={<AdminDashboardPage />} />
+          <Route path="health" element={<AdminDashboardPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
           <Route path="errors" element={<AdminDashboardPage />} />

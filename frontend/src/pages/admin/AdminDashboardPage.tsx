@@ -37,6 +37,8 @@ interface DashboardData {
       isJob: boolean
     }[]
   }
+  overallHealth: 'operational' | 'degraded' | 'outage'
+  lastRefreshed: string
 }
 
 function timeAgo(date: Date) {
@@ -113,18 +115,33 @@ export function AdminDashboardPage() {
     : null
 
   const planRows = data ? [
-    { label: 'Starter',    count: data.plans.starter,    badge: 'Free forever', badgeClass: 'dash-plan-badge--free' },
-    { label: 'Pro',        count: data.plans.pro,        badge: '₱499/mo',      badgeClass: 'dash-plan-badge--pro' },
-    { label: 'Business',   count: data.plans.business,   badge: '₱1,299/mo',    badgeClass: 'dash-plan-badge--biz' },
-    { label: 'Enterprise', count: data.plans.enterprise, badge: 'Custom',       badgeClass: 'dash-plan-badge--ent' },
+    { tier: 'Starter',    label: 'Starter',    count: data.plans.starter,    badge: 'Free forever', badgeClass: 'dash-plan-badge--free' },
+    { tier: 'Pro',        label: 'Pro',        count: data.plans.pro,        badge: '₱499/mo',      badgeClass: 'dash-plan-badge--pro' },
+    { tier: 'Business',   label: 'Business',   count: data.plans.business,   badge: '₱1,299/mo',    badgeClass: 'dash-plan-badge--biz' },
+    { tier: 'Enterprise', label: 'Enterprise', count: data.plans.enterprise, badge: 'Custom',       badgeClass: 'dash-plan-badge--ent' },
   ] : []
+
+  const healthLabel = {
+    operational: 'Operational',
+    degraded: 'Degraded',
+    outage: 'Outage',
+  }[data?.overallHealth ?? 'operational']
 
   return (
     <div className="dash-page">
+      {!loading && data && (
+        <div className={`dash-health-banner dash-health-banner--${data.overallHealth}`}>
+          <span>{healthLabel}</span>
+          <button className="dash-health-banner-link" onClick={() => navigate('/admin/health')}>
+            View infrastructure detail →
+          </button>
+        </div>
+      )}
+
       {/* ── Top bar ── */}
       <div className="dash-topbar">
         <div>
-          <h1 className="dash-title">Platform Overview</h1>
+          <h1 className="dash-title">Coeurva Platform Overview</h1>
           <p className="dash-subtitle">{dateLabel} · {timezone}</p>
         </div>
         <div className="dash-topbar-right">
@@ -151,11 +168,6 @@ export function AdminDashboardPage() {
           {loading ? <SkeletonBlock w={60} h={36} /> : (
             <div className="dash-stat-value">{data?.stats.totalTenants ?? '—'}</div>
           )}
-          {!loading && data && (
-            <div className="dash-stat-sub dash-stat-sub--green">
-              ↑ {data.stats.newThisWeek} this week
-            </div>
-          )}
         </div>
 
         {/* Active 30D */}
@@ -169,6 +181,25 @@ export function AdminDashboardPage() {
           )}
         </div>
 
+        {/* New This Week */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-label">NEW THIS WEEK</div>
+          {loading ? <SkeletonBlock w={60} h={36} /> : (
+            <div className="dash-stat-value">{data?.stats.newThisWeek ?? '—'}</div>
+          )}
+        </div>
+
+        {/* New This Month */}
+        <div className="dash-stat-card">
+          <div className="dash-stat-label">NEW THIS MONTH</div>
+          {loading ? <SkeletonBlock w={60} h={36} /> : (
+            <div className="dash-stat-value">{data?.registrations.last30 ?? '—'}</div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Health alert cards ── */}
+      <div className="dash-stat-row">
         {/* Errors 24H */}
         <div className={`dash-stat-card${data && data.errors.count > 0 ? ' dash-stat-card--warn' : ''}`}>
           <div className="dash-stat-label">ERRORS (24H)</div>
@@ -198,6 +229,10 @@ export function AdminDashboardPage() {
             </div>
           )}
         </div>
+
+        {/* spacer cards to keep grid alignment */}
+        <div className="dash-stat-card dash-stat-card--ghost" />
+        <div className="dash-stat-card dash-stat-card--ghost" />
       </div>
 
       {/* ── Onboarding status row ── */}
@@ -270,8 +305,15 @@ export function AdminDashboardPage() {
                 </div>
               ))
             ) : (
-              planRows.map(({ label, count, badge, badgeClass }) => (
-                <div key={label} className="dash-plan-card">
+              planRows.map(({ tier, label, count, badge, badgeClass }) => (
+                <div
+                  key={label}
+                  className="dash-plan-card dash-stat-card--clickable"
+                  onClick={() => navigate(`/admin/tenants?plan=${tier}`)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={e => e.key === 'Enter' && navigate(`/admin/tenants?plan=${tier}`)}
+                >
                   <div className="dash-plan-label">{label.toUpperCase()}</div>
                   <div className="dash-plan-count">{count}</div>
                   <span className={`dash-plan-badge ${badgeClass}`}>{badge}</span>

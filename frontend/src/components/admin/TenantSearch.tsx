@@ -51,10 +51,11 @@ function SkeletonRow() {
   )
 }
 
-export function TenantSearch() {
+export function TenantSearch({ initialPlan = null }: { initialPlan?: string | null }) {
   const { session } = useAdminAuth()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [plan, setPlan] = useState(initialPlan)
   const [rows, setRows] = useState<TenantRow[]>([])
   const [loading, setLoading] = useState(true)
   const [searched, setSearched] = useState(false)
@@ -66,13 +67,21 @@ export function TenantSearch() {
     const trimmed = query.trim()
     const delay = trimmed ? 300 : 0
 
+    if (!trimmed && !plan) {
+      setRows([])
+      setLoading(false)
+      setSearched(false)
+      return
+    }
+
     setLoading(true)
     debounceRef.current = setTimeout(async () => {
       try {
         const token = session?.access_token
-        const url = trimmed
-          ? `${import.meta.env.VITE_API_URL}/api/admin/tenants?q=${encodeURIComponent(trimmed)}`
-          : `${import.meta.env.VITE_API_URL}/api/admin/tenants`
+        const params = new URLSearchParams()
+        if (trimmed) params.set('q', trimmed)
+        if (plan) params.set('plan', plan)
+        const url = `${import.meta.env.VITE_API_URL}/api/admin/tenants?${params.toString()}`
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
         if (res.ok) {
           const data = await res.json()
@@ -91,7 +100,7 @@ export function TenantSearch() {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
-  }, [query, session])
+  }, [query, plan, session])
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
@@ -120,6 +129,17 @@ export function TenantSearch() {
           </button>
         )}
       </div>
+
+      {plan && (
+        <div className="admin-plan-filter-chip">
+          Plan: <strong>{plan}</strong>
+          <button onClick={() => setPlan(null)}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+      )}
 
       {(loading || searched || rows.length > 0) && (
         <div className="admin-table-wrap">

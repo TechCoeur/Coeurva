@@ -561,13 +561,16 @@ public class AdminTenantsController(
     }
 
     [HttpGet("tenants")]
-    public async Task<IActionResult> SearchTenants([FromQuery] string? q)
+    public async Task<IActionResult> SearchTenants([FromQuery] string? q, [FromQuery] string? plan)
     {
-        if (string.IsNullOrWhiteSpace(q))
-            return BadRequest(new { error = "Query parameter 'q' is required." });
+        if (string.IsNullOrWhiteSpace(q) && string.IsNullOrWhiteSpace(plan))
+            return BadRequest(new { error = "Query parameter 'q' or 'plan' is required." });
 
-        var isUuid   = Guid.TryParse(q, out var tenantIdParsed);
+        var hasQuery = !string.IsNullOrWhiteSpace(q);
+        var tenantIdParsed = Guid.Empty;
+        var isUuid   = hasQuery && Guid.TryParse(q, out tenantIdParsed);
         var tenantId = isUuid ? tenantIdParsed : Guid.Empty;
+        var hasPlan  = !string.IsNullOrWhiteSpace(plan);
 
         using var conn = dapperContext.CreateConnection();
 
@@ -586,11 +589,14 @@ public class AdminTenantsController(
             LEFT JOIN public.tenant_users tu ON tu.tenant_id = t.id AND tu.is_active = true
             LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
             WHERE
-                (@IsUuid AND t.id = @TenantId)
-                OR (NOT @IsUuid AND (
-                    t.name ILIKE @Pattern
-                    OR u.email ILIKE @Pattern
+                (NOT @HasQuery OR (
+                    (@IsUuid AND t.id = @TenantId)
+                    OR (NOT @IsUuid AND (
+                        t.name ILIKE @Pattern
+                        OR u.email ILIKE @Pattern
+                    ))
                 ))
+                AND (NOT @HasPlan OR LOWER(s.plan_tier) = LOWER(@Plan))
             GROUP BY t.id, t.name, t.is_active, t.created_at, u.email, s.plan_tier
             ORDER BY t.created_at DESC
             LIMIT 50
@@ -600,6 +606,9 @@ public class AdminTenantsController(
                 IsUuid   = isUuid,
                 TenantId = tenantId,
                 Pattern  = $"%{q}%",
+                HasQuery = hasQuery,
+                HasPlan  = hasPlan,
+                Plan     = plan,
             });
 
         return Ok(results);
