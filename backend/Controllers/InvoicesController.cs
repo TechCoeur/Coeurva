@@ -21,6 +21,7 @@ public class InvoicesController(
     IEmailService emailService,
     IAutoJournalService autoJournalService,
     IPdfService pdfService,
+    ICurrencyService currencyService,
     IConfiguration configuration,
     Infrastructure.DapperContext dapperContext) : ControllerBase
 {
@@ -47,6 +48,43 @@ public class InvoicesController(
 
         var clientName = await GetClientNameAsync(invoice.ClientId, tenantId, cancellationToken);
         return Ok(MapToResponse(invoice, clientName));
+    }
+
+    [HttpGet("{id:guid}/public")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPublic(Guid id, CancellationToken cancellationToken = default)
+    {
+        using var connection = dapperContext.CreateConnection();
+
+        var row = await connection.QuerySingleOrDefaultAsync(
+            new CommandDefinition(
+                """
+                SELECT i.id, i.invoice_number, i.status, i.currency, i.amount, i.due_date,
+                       i.fx_rate_used, i.fx_rate_source, i.php_equivalent_total,
+                       t.name AS business_name, t.contact_email AS business_email
+                FROM invoices i
+                LEFT JOIN tenants t ON t.id = i.tenant_id
+                WHERE i.id = @Id AND i.is_deleted = false
+                """,
+                new { Id = id },
+                cancellationToken: cancellationToken));
+
+        if (row is null) return NotFound();
+
+        var response = new PublicInvoiceResponse(
+            row.id,
+            row.invoice_number,
+            row.status,
+            row.currency,
+            row.amount,
+            row.due_date,
+            row.business_name,
+            row.business_email,
+            row.fx_rate_used,
+            row.fx_rate_source,
+            row.php_equivalent_total);
+
+        return Ok(response);
     }
 
     [HttpGet("{id:guid}/pdf")]
@@ -90,6 +128,16 @@ public class InvoicesController(
             IssuedDate = DateTimeOffset.UtcNow,
             CreatedBy  = userId
         };
+
+        if (!string.Equals(request.Currency, "PHP", StringComparison.OrdinalIgnoreCase))
+        {
+            var rates = await currencyService.GetLatestRatesAsync();
+            if (rates.TryGetValue(request.Currency, out var rate))
+            {
+                invoice.FxRateUsed = rate;
+                invoice.FxRateSource = "live";
+            }
+        }
 
         var lines = request.Lines.Select(l => new InvoiceLineItem
         {
@@ -406,5 +454,8 @@ public class InvoicesController(
         invoice.RemindersDisabled,
         invoice.LineItems.Select(l => new InvoiceLineItemResponse(l.Id, l.Description, l.Quantity, l.UnitPrice, l.Amount)).ToList(),
         invoice.CreatedAt,
-        invoice.UpdatedAt);
+        invoice.UpdatedAt,
+        invoice.FxRateUsed,
+        invoice.FxRateSource,
+        invoice.PhpEquivalentTotal);
 }

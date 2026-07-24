@@ -18,6 +18,9 @@ public class Invoice : SoftDeletableEntity
     public decimal TaxRate { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal FxRate { get; set; } = 1m;
+    public decimal? FxRateUsed { get; set; }
+    public string? FxRateSource { get; set; }
+    public long? PhpEquivalentTotal { get; set; }
     public string? Notes { get; set; }
     public Guid? CreatedBy { get; set; }
     public bool RemindersDisabled { get; set; }

@@ -40,6 +40,9 @@ public class InvoiceRepository(
         invoice.Status = "draft";
         invoice.SubAccountId = tenantContext.ActiveSubAccountId;
 
+        if (invoice.FxRateUsed is { } fxRate)
+            invoice.PhpEquivalentTotal = (long)Math.Round(invoice.Amount * fxRate * 100, MidpointRounding.AwayFromZero);
+
         invoice.InvoiceNumber = await invoiceNumberService.GenerateAsync(invoice.TenantId, connection, transaction, cancellationToken);
 
         var previousHash = await connection.ExecuteScalarAsync<string?>(
@@ -72,11 +75,11 @@ public class InvoiceRepository(
                 INSERT INTO invoices (
                     id, tenant_id, sub_account_id, invoice_number, amount, outstanding_balance, status, currency,
                     issued_date, due_date, chain_hash, client_id, subtotal, discount_amount, tax_rate, tax_amount,
-                    notes, created_by, is_deleted, created_at, updated_at)
+                    notes, created_by, fx_rate_used, fx_rate_source, php_equivalent_total, is_deleted, created_at, updated_at)
                 VALUES (
                     @Id, @TenantId, @SubAccountId, @InvoiceNumber, @Amount, @OutstandingBalance, @Status, @Currency,
                     @IssuedDate, @DueDate, @ChainHash, @ClientId, @Subtotal, @DiscountAmount, @TaxRate, @TaxAmount,
-                    @Notes, @CreatedBy, false, @CreatedAt, @UpdatedAt)
+                    @Notes, @CreatedBy, @FxRateUsed, @FxRateSource, @PhpEquivalentTotal, false, @CreatedAt, @UpdatedAt)
                 """,
                 new
                 {
@@ -98,6 +101,9 @@ public class InvoiceRepository(
                     invoice.TaxAmount,
                     invoice.Notes,
                     invoice.CreatedBy,
+                    invoice.FxRateUsed,
+                    invoice.FxRateSource,
+                    invoice.PhpEquivalentTotal,
                     CreatedAt = invoice.CreatedAt == default ? now : invoice.CreatedAt,
                     UpdatedAt = now
                 },

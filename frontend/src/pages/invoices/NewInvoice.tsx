@@ -7,8 +7,9 @@ import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
 import { ClientSelector, type SelectableClient } from '../../components/invoices/ClientSelector'
 import { formatCurrency } from '../../utils/currency'
+import { useCurrency } from '../../contexts/CurrencyContext'
 
-const CURRENCIES = ['PHP', 'USD']
+const CURRENCIES = ['PHP', 'USD', 'SGD', 'AUD', 'EUR', 'GBP']
 
 const lineSchema = z.object({
   description: z.string().min(1, 'Description is required'),
@@ -81,6 +82,7 @@ export function NewInvoice() {
       },
     })
 
+  const { rates } = useCurrency()
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' })
 
   const lines = watch('lines')
@@ -94,6 +96,9 @@ export function NewInvoice() {
 
   const formatMoney = (n: number) =>
     formatCurrency(Math.round(n * 100), currency || 'PHP')
+
+  const fxRate = currency && currency !== 'PHP' ? rates[currency] : undefined
+  const phpEquivalent = fxRate ? total * fxRate : null
 
   // ---- Client selector ----
   const [selectedClient, setSelectedClient] = useState<SelectableClient | null>(null)
@@ -379,6 +384,22 @@ export function NewInvoice() {
               <div className="mono" style={{ fontSize: 17, fontWeight: 600 }}>{formatMoney(total)}</div>
             </div>
           </div>
+
+          {phpEquivalent !== null && fxRate && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #ddd)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                1 {currency} = ₱{fxRate.toFixed(2)} (live rate) — PHP equivalent: {formatCurrency(Math.round(phpEquivalent * 100), 'PHP')}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled
+                title="Manual rate override is coming soon"
+              >
+                Override
+              </button>
+            </div>
+          )}
         </div>
 
         {errors.lines && !Array.isArray(errors.lines) && (

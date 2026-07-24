@@ -11,7 +11,10 @@ public record CreateInvoiceRequest(
     decimal DiscountAmount,
     DateTimeOffset? DueDate,
     string? Notes,
-    List<CreateInvoiceLineRequest> Lines);
+    List<CreateInvoiceLineRequest> Lines)
+{
+    public string Currency { get; init; } = string.IsNullOrWhiteSpace(Currency) ? "PHP" : Currency;
+}
 
 public record UpdateInvoiceLineRequest(string Description, decimal Quantity, decimal UnitPrice);
 
@@ -48,7 +51,23 @@ public record InvoiceResponse(
     bool RemindersDisabled,
     IReadOnlyList<InvoiceLineItemResponse> Lines,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    decimal? FxRateUsed,
+    string? FxRateSource,
+    long? PhpEquivalentTotal);
+
+public record PublicInvoiceResponse(
+    Guid Id,
+    string InvoiceNumber,
+    string Status,
+    string Currency,
+    decimal Amount,
+    DateTimeOffset? DueDate,
+    string? BusinessName,
+    string? BusinessEmail,
+    decimal? FxRateUsed,
+    string? FxRateSource,
+    long? PhpEquivalentTotal);
 
 public class CreateInvoiceLineRequestValidator : AbstractValidator<CreateInvoiceLineRequest>
 {

@@ -168,11 +168,14 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
                 totals.Item().PaddingTop(4).BorderTop(1).BorderColor(Colors.Grey.Lighten1);
                 AddTotalRow(totals, "Total due", invoice.Amount, invoice.Currency, bold: true);
 
-                if (invoice.Currency != "PHP")
+                if (invoice.Currency != "PHP" && invoice.FxRateUsed is { } fxRate)
                 {
-                    var phpEquivalent = invoice.Amount * invoice.FxRate;
+                    var phpEquivalent = invoice.PhpEquivalentTotal is { } cents
+                        ? cents / 100m
+                        : invoice.Amount * fxRate;
+                    var source = invoice.FxRateSource ?? "manual";
                     totals.Item().PaddingTop(2).AlignRight().Text(
-                        $"PHP Equivalent: ₱{phpEquivalent:N2} (@ {invoice.FxRate:N4} on {invoice.IssuedDate:MMM d, yyyy})")
+                        $"₱{phpEquivalent:N2} (@ ₱{fxRate:N4}/{invoice.Currency} — {source} rate on {invoice.IssuedDate:MMM d, yyyy})")
                         .FontSize(8).FontColor(Colors.Grey.Medium);
                 }
             });
