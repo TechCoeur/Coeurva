@@ -29,6 +29,7 @@
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { InvitePortalUserModal } from '../components/admin/InvitePortalUserModal'
 import { PortalUsersPage } from '../pages/admin/PortalUsersPage'
@@ -177,7 +178,11 @@ describe('Scenario — Pending agents show a "Pending" badge with a Resend Invit
       new Response(JSON.stringify(PENDING_USERS), { status: 200 }),
     )
 
-    render(<PortalUsersPage />)
+    render(
+      <MemoryRouter>
+        <PortalUsersPage />
+      </MemoryRouter>,
+    )
 
     await waitFor(() => {
       expect(screen.getByText('New Agent')).toBeInTheDocument()
@@ -198,7 +203,11 @@ describe('Scenario — Pending agents show a "Pending" badge with a Resend Invit
       return new Response(JSON.stringify(PENDING_USERS), { status: 200 })
     })
 
-    render(<PortalUsersPage />)
+    render(
+      <MemoryRouter>
+        <PortalUsersPage />
+      </MemoryRouter>,
+    )
 
     await waitFor(() => expect(screen.getByText('New Agent')).toBeInTheDocument())
 

@@ -26,6 +26,7 @@
  */
 
 import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { PortalUsersPage } from '../pages/admin/PortalUsersPage'
 
@@ -102,7 +103,11 @@ function mockPortalUsersFetch(users: unknown[] = BASE_USERS) {
 }
 
 function renderPortalUsersPage() {
-  return render(<PortalUsersPage />)
+  return render(
+    <MemoryRouter>
+      <PortalUsersPage />
+    </MemoryRouter>,
+  )
 }
 
 // ── Scenarios ─────────────────────────────────────────────────────────────────

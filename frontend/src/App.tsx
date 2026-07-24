@@ -39,6 +39,7 @@ import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
 import { AuditLogPage } from './pages/settings/AuditLog'
+import { CurrenciesSettingsPage } from './pages/settings/Currencies'
 import { RemindersSettingsPage } from './pages/settings/Reminders'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { OnboardCancelPage } from './pages/OnboardCancelPage'
@@ -205,6 +206,14 @@ export default function App() {
             }
           />
           <Route path="/settings/reminders" element={<RemindersSettingsPage />} />
+          <Route
+            path="/settings/currencies"
+            element={
+              <RequireRole action="manage:billing" message="Only owners can manage exchange rates">
+                <CurrenciesSettingsPage />
+              </RequireRole>
+            }
+          />
         </Route>
 
         <Route path="*" element={<Navigate to="/login" replace />} />

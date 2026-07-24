@@ -9,6 +9,7 @@ public interface ICurrencyService
     long ConvertToPhp(long amount, string currency, Dictionary<string, decimal> rates);
     string FormatAmount(long centavos, string currency);
     Task<Dictionary<string, decimal>> GetLatestRatesAsync();
+    Task<DateTime?> GetRateLastUpdatedAsync();
 }
 
 /// <summary>
@@ -81,5 +82,14 @@ public sealed class CurrencyService(DapperContext dapperContext) : ICurrencyServ
         var rates = rows.ToDictionary(row => row.Code, row => row.Rate, StringComparer.OrdinalIgnoreCase);
         rates["PHP"] = 1m;
         return rates;
+    }
+
+    /// <summary>UTC timestamp of the most recently updated exchange rate row, or null if none exist.</summary>
+    public async Task<DateTime?> GetRateLastUpdatedAsync()
+    {
+        const string sql = "SELECT MAX(updated_at) FROM exchange_rates";
+
+        using var conn = dapperContext.CreateConnection();
+        return await conn.ExecuteScalarAsync<DateTime?>(sql);
     }
 }
