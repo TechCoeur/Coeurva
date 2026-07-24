@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
 import { ClientSelector, type SelectableClient } from '../../components/invoices/ClientSelector'
+import { formatCurrency } from '../../utils/currency'
 
 const CURRENCIES = ['PHP', 'USD']
 
@@ -92,7 +93,7 @@ export function NewInvoice() {
   const total = subtotal - discountAmount + taxAmount
 
   const formatMoney = (n: number) =>
-    n.toLocaleString('en-PH', { style: 'currency', currency: currency || 'PHP' })
+    formatCurrency(Math.round(n * 100), currency || 'PHP')
 
   // ---- Client selector ----
   const [selectedClient, setSelectedClient] = useState<SelectableClient | null>(null)

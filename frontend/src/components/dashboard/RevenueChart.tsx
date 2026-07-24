@@ -9,7 +9,7 @@ import {
   Cell,
 } from 'recharts'
 import { format, parseISO } from 'date-fns'
-import { formatCurrency, formatCurrencyFull } from '../../utils/currency'
+import { formatCurrencyCompact, formatCurrencyFull } from '../../utils/currency'
 
 interface RevenueTrendPoint {
   month: string
@@ -105,7 +105,7 @@ export function RevenueChart({ data, loading }: Props) {
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 11, fill: '#6b7280' }}
-            tickFormatter={(v: number) => formatCurrency(v * 100)}
+            tickFormatter={(v: number) => formatCurrencyCompact(v * 100)}
             width={48}
           />
           <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f3f4f6' }} />

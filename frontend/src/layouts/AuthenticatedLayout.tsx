@@ -4,6 +4,7 @@ import { InactivityWarningModal } from '../components/auth/InactivityWarningModa
 import { ToastProvider } from '../contexts/ToastContext'
 import { AuthProvider } from '../contexts/AuthContext'
 import { ModalProvider } from '../contexts/ModalContext'
+import { CurrencyProvider } from '../contexts/CurrencyContext'
 
 export function AuthenticatedLayout() {
   const { showWarning, stayLoggedIn, warningThresholdMs } = useInactivityTimer()
@@ -11,6 +12,7 @@ export function AuthenticatedLayout() {
   return (
     <ToastProvider>
       <AuthProvider>
+        <CurrencyProvider>
         <ModalProvider>
         <Outlet />
         {showWarning && (
@@ -20,6 +22,7 @@ export function AuthenticatedLayout() {
           />
         )}
         </ModalProvider>
+        </CurrencyProvider>
       </AuthProvider>
     </ToastProvider>
   )

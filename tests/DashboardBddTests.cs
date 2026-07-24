@@ -290,7 +290,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData(      1,  null,        100L)]   // null defaults to PHP (rate 1)
     public void Scenario2_CurrencyService_PhpConversionIsCorrect(decimal amount, string? currency, long expected)
     {
-        Assert.Equal(expected, new CurrencyService().ToPhpCentavos(amount, currency));
+        Assert.Equal(expected, new CurrencyService(null!).ToPhpCentavos(amount, currency));
     }
 
     /// <summary>CurrencyService: foreign-currency amounts are converted at the static FX rate.</summary>
@@ -299,7 +299,7 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData(  650, "SGD", 41 *   650 * 100L)]   // S$650  × ₱41 × 100
     public void Scenario2_CurrencyService_FxConversionIsCorrect(decimal amount, string currency, long expected)
     {
-        Assert.Equal(expected, new CurrencyService().ToPhpCentavos(amount, currency));
+        Assert.Equal(expected, new CurrencyService(null!).ToPhpCentavos(amount, currency));
     }
 
     /// <summary>DashboardController must carry the ViewerOrAbove policy.</summary>

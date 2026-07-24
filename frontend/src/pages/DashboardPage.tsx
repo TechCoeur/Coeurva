@@ -9,6 +9,7 @@ import { QuickActions } from '../components/dashboard/QuickActions'
 import { apiClient } from '../services/apiClient'
 import { supabase } from '../lib/supabase'
 import { useTenant } from '../hooks/useTenant'
+import { formatCurrency, getCurrencyLabel } from '../utils/currency'
 
 // ── types ────────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ interface RevenueTrendPoint {
 const STALE_MS = 30_000
 
 function phpFormat(centavos: number) {
-  return '₱' + (centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+  return formatCurrency(centavos, 'PHP')
 }
 
 // ── component ─────────────────────────────────────────────────────────────────
@@ -121,6 +122,10 @@ export function DashboardPage() {
           <div className="page-title">Overview</div>
           <div className="page-subtitle">
             {now.toLocaleString('default', { month: 'long' })} {now.getFullYear()} · All figures in PHP
+            {' · '}
+            <span data-testid="default-currency-label">
+              {getCurrencyLabel(tenant?.defaultCurrency || 'PHP')}
+            </span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
