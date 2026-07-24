@@ -13,6 +13,8 @@ namespace Coeurva.Api.Services;
 public class ExchangeRateFetchService(
     IHttpClientFactory httpClientFactory,
     IServiceScopeFactory scopeFactory,
+    IErrorLoggingService errorLoggingService,
+    IBackgroundJobLogService backgroundJobLogService,
     IConfiguration configuration,
     ILogger<ExchangeRateFetchService> logger) : BackgroundService
 {
@@ -29,33 +31,35 @@ public class ExchangeRateFetchService(
             {
                 await FetchAndStoreRatesAsync(stoppingToken);
             }
-            catch (Exception ex)
+            catch
             {
-                logger.LogError(ex, "Exchange rate fetch failed.");
-                using var errorScope = scopeFactory.CreateScope();
-                var errorLoggingService = errorScope.ServiceProvider.GetRequiredService<IErrorLoggingService>();
-                await errorLoggingService.LogAsync(null, ex.GetType().Name, nameof(ExchangeRateFetchService), ex.Message, ex.StackTrace, null, stoppingToken);
+                // Already logged (ILogger + IErrorLoggingService) inside FetchAndStoreRatesAsync —
+                // swallow here so the daily timer keeps running on the next tick.
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    /// <summary>Runs one fetch-and-upsert cycle immediately. Used by the daily timer and by the manual refresh endpoint.</summary>
+    /// <summary>Runs one fetch-and-upsert cycle immediately. Used by the daily timer and by the manual refresh endpoint.
+    /// On failure, existing rates are left untouched (the API call is fetched and validated before any DB write).</summary>
     public async Task FetchAndStoreRatesAsync(CancellationToken cancellationToken)
     {
-        using var scope = scopeFactory.CreateScope();
-        var backgroundJobLogService = scope.ServiceProvider.GetRequiredService<IBackgroundJobLogService>();
         var jobLogId = await backgroundJobLogService.StartAsync(nameof(ExchangeRateFetchService), cancellationToken);
 
         try
         {
             var rates = await FetchRatesFromApiAsync(cancellationToken);
+
+            using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await UpsertRatesAsync(db, rates, cancellationToken);
+
             await backgroundJobLogService.CompleteAsync(jobLogId, cancellationToken);
         }
         catch (Exception ex)
         {
+            logger.LogError(ex, "Exchange rate fetch failed — using last known rates");
             await backgroundJobLogService.FailAsync(jobLogId, ex.Message, cancellationToken);
+            await errorLoggingService.LogAsync(null, ex.GetType().Name, nameof(ExchangeRateFetchService), ex.Message, ex.StackTrace, null, cancellationToken);
             throw;
         }
     }
@@ -84,12 +88,19 @@ public class ExchangeRateFetchService(
         return rates;
     }
 
-    private static async Task UpsertRatesAsync(AppDbContext db, Dictionary<string, decimal> rates, CancellationToken cancellationToken)
+    /// <summary>
+    /// ExchangeRate-API's /latest/PHP endpoint returns "units of X per 1 PHP" (e.g. USD: 0.017).
+    /// CurrencyService.GetLatestRatesAsync — and every other exchange_rates row in this codebase,
+    /// e.g. the invoice FX rate seeded in ForeignCurrencyInvoiceBddTests — stores and reads rows
+    /// the other way round: from_currency = X, to_currency = PHP, rate = "PHP per 1 X" (e.g. USD:
+    /// ~58.50). Each fetched rate is inverted here so it lands in that same direction.
+    /// </summary>
+    private static async Task UpsertRatesAsync(AppDbContext db, Dictionary<string, decimal> ratesPerPhp, CancellationToken cancellationToken)
     {
-        if (rates.Count == 0) return;
+        if (ratesPerPhp.Count == 0) return;
 
         var currencies = await db.Currencies
-            .Where(c => c.Code == "PHP" || rates.Keys.Contains(c.Code))
+            .Where(c => c.Code == "PHP" || ratesPerPhp.Keys.Contains(c.Code))
             .ToListAsync(cancellationToken);
 
         var phpId = currencies.FirstOrDefault(c => c.Code == "PHP")?.Id
@@ -97,18 +108,20 @@ public class ExchangeRateFetchService(
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        foreach (var (code, rate) in rates)
+        foreach (var (code, ratePerPhp) in ratesPerPhp)
         {
             var currencyId = currencies.FirstOrDefault(c => c.Code.Equals(code, StringComparison.OrdinalIgnoreCase))?.Id;
             if (currencyId is null) continue;
 
+            var phpPerUnit = 1m / ratePerPhp;
+
             var existing = await db.ExchangeRates.FirstOrDefaultAsync(
-                er => er.FromCurrencyId == phpId && er.ToCurrencyId == currencyId && er.EffectiveDate == today,
+                er => er.FromCurrencyId == currencyId && er.ToCurrencyId == phpId && er.EffectiveDate == today,
                 cancellationToken);
 
             if (existing is not null)
             {
-                existing.Rate = rate;
+                existing.Rate = phpPerUnit;
                 existing.UpdatedAt = DateTime.UtcNow;
             }
             else
@@ -116,9 +129,9 @@ public class ExchangeRateFetchService(
                 db.ExchangeRates.Add(new ExchangeRate
                 {
                     Id = Guid.NewGuid(),
-                    FromCurrencyId = phpId,
-                    ToCurrencyId = currencyId.Value,
-                    Rate = rate,
+                    FromCurrencyId = currencyId.Value,
+                    ToCurrencyId = phpId,
+                    Rate = phpPerUnit,
                     EffectiveDate = today,
                     CreatedAt = DateTime.UtcNow,
                     UpdatedAt = DateTime.UtcNow,
