@@ -57,6 +57,15 @@ public class PdfService(
         var document = new InvoiceDocument(invoice, tenant, client, logoBytes, payUrl);
         return document.GeneratePdf();
     }
+
+    /// <summary>
+    /// The PHP-equivalent line rendered below the total on non-PHP invoice PDFs.
+    /// Extracted as a public static member (rather than left inline in the
+    /// file-scoped InvoiceDocument type) so its exact wording can be asserted
+    /// directly in tests without having to parse rendered PDF glyphs.
+    /// </summary>
+    public static string FormatPhpEquivalentLine(decimal phpEquivalent, decimal fxRate, string currency, DateTimeOffset issuedDate) =>
+        $"PHP Equivalent: ₱{phpEquivalent:N2} at ₱{fxRate:N4}/{currency} on {issuedDate:MMM d, yyyy}";
 }
 
 file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byte[]? logoBytes, string payUrl) : IDocument
@@ -173,9 +182,8 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
                     var phpEquivalent = invoice.PhpEquivalentTotal is { } cents
                         ? cents / 100m
                         : invoice.Amount * fxRate;
-                    var source = invoice.FxRateSource ?? "manual";
                     totals.Item().PaddingTop(2).AlignRight().Text(
-                        $"₱{phpEquivalent:N2} (@ ₱{fxRate:N4}/{invoice.Currency} — {source} rate on {invoice.IssuedDate:MMM d, yyyy})")
+                        PdfService.FormatPhpEquivalentLine(phpEquivalent, fxRate, invoice.Currency, invoice.IssuedDate))
                         .FontSize(8).FontColor(Colors.Grey.Medium);
                 }
             });

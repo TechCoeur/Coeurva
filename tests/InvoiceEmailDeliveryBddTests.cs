@@ -171,6 +171,7 @@ public class InvoiceEmailDeliveryBddTests
             emailService,
             new NoopAutoJournalService(),
             new StubPdfService(),
+            null!,
             BuildConfiguration(),
             BuildDapperContext());
 

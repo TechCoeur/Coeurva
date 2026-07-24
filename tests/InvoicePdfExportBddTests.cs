@@ -135,6 +135,7 @@ public class InvoicePdfExportBddTests
             new NoopEmailService(),
             new NoopAutoJournalService(),
             pdfService,
+            null!,
             BuildConfiguration(),
             BuildDapperContext());
 

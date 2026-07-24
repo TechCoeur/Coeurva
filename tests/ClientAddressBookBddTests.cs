@@ -122,6 +122,7 @@ public class ClientAddressBookBddTests
             new NoopEmailService(),
             new NoopAutoJournalService(),
             new NoopPdfService(),
+            null!,
             new ConfigurationBuilder().Build(),
             BuildDapperContext())
         {

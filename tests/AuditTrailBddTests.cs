@@ -131,6 +131,7 @@ public class AuditTrailBddTests
             null!,
             null!,
             null!,
+            null!,
             BuildDapperContext());
 
         var claims = new[]

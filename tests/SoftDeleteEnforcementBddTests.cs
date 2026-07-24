@@ -149,7 +149,7 @@ public class SoftDeleteEnforcementBddTests
             IsDeleted = false
         });
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: DELETE /invoices/{id} is called
@@ -178,7 +178,7 @@ public class SoftDeleteEnforcementBddTests
             IssuedDate = DateTimeOffset.UtcNow
         });
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: DELETE /invoices/{id} is called
@@ -205,7 +205,7 @@ public class SoftDeleteEnforcementBddTests
         };
         repo.Seed(invoice);
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: the soft-delete is executed
@@ -237,7 +237,7 @@ public class SoftDeleteEnforcementBddTests
         };
         repo.Seed(invoice);
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         var before = DateTimeOffset.UtcNow;
@@ -288,7 +288,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called without any query parameter (includeDeleted defaults to false)
@@ -322,7 +322,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices?includeDeleted=true is called
@@ -355,7 +355,7 @@ public class SoftDeleteEnforcementBddTests
             });
         }
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called with the default filter
@@ -392,7 +392,7 @@ public class SoftDeleteEnforcementBddTests
             IssuedDate = DateTimeOffset.UtcNow
         });
 
-        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!);
+        var controller = new InvoicesController(repo, new NoopAuditService(), new StubTenantContext(), null!, null!, null!, null!, null!, null!);
         AuthorizeController(controller, FixedUserId);
 
         // When: GET /invoices is called (context is always FixedTenantId)

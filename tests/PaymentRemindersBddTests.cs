@@ -196,6 +196,7 @@ public class PaymentRemindersBddTests
             new SpyEmailService(),
             new NoopAutoJournalService(),
             new NoopPdfService(),
+            null!,
             new ConfigurationBuilder().Build(),
             BuildDapperContext());
 

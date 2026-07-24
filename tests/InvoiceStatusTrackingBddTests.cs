@@ -137,6 +137,7 @@ public class InvoiceStatusTrackingBddTests
             new NoopEmailService(),
             new NoopAutoJournalService(),
             new NoopPdfService(),
+            null!,
             new ConfigurationBuilder().Build(),
             BuildDapperContext());
 
