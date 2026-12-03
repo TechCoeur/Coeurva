@@ -275,3 +275,28 @@ describe('Edge cases', () => {
     expect(await screen.findByText(/no journal entry lines found/i)).toBeInTheDocument()
   })
 })
+
+// ── CRVA-86: FX gain/loss under Other Income / (Expenses) ────────────────────
+
+describe('Scenario — FX gain/loss appears in P&L', () => {
+  it('shows "Foreign Exchange Gain / (Loss)" under Other Income / (Expenses) and nets it into Net Income', async () => {
+    mockApiGet.mockResolvedValue({
+      data: {
+        subAccounts: [],
+        rows: [
+          { accountCode: '4010', accountName: 'Sales Revenue', accountType: 'Revenue', amountsBySubAccount: {}, totalAmount: 100_000 },
+          { accountCode: '4040', accountName: 'FX Gain', accountType: 'Revenue', amountsBySubAccount: {}, totalAmount: 200_000 },
+          { accountCode: '5060', accountName: 'FX Loss', accountType: 'Expense', amountsBySubAccount: {}, totalAmount: 50_000 },
+        ],
+      },
+    })
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText('Other Income / (Expenses)')).toBeInTheDocument())
+    const fxRow = screen.getByText('Foreign Exchange Gain / (Loss)').closest('tr') as HTMLElement
+    expect(fxRow).toHaveTextContent('1,500.00') // 200,000 − 50,000 centavos
+    // FX accounts are not duplicated in the Revenue / Expense sections
+    expect(screen.queryByText('FX Gain')).not.toBeInTheDocument()
+    expect(screen.queryByText('FX Loss')).not.toBeInTheDocument()
+  })
+})

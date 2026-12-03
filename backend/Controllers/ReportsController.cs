@@ -19,6 +19,7 @@ public class ReportsController(
     DapperContext dapperContext,
     ITenantContext tenantContext,
     ICurrencyService currencyService,
+    IFxGainLossService fxGainLossService,
     IEmailService emailService) : ControllerBase
 {
     [HttpGet("consolidated/pl")]
@@ -97,6 +98,7 @@ public class ReportsController(
                 i.due_date      AS DueDate,
                 i.currency      AS Currency,
                 i.outstanding_balance AS Amount,
+                i.fx_rate_used  AS FxRateUsed,
                 GREATEST(0, @AsOf::date - i.due_date::date) AS DaysOverdue
             FROM invoices i
             LEFT JOIN contacts c ON c.id = i.client_id AND c.is_deleted = false
@@ -107,19 +109,41 @@ public class ReportsController(
             """,
             new { TenantId = tenantId, AsOf = asOfDate.ToString("yyyy-MM-dd") });
 
+        var latestRates = await currencyService.GetLatestRatesAsync();
+
         var items = rows.Select(r =>
         {
-            var phpCentavos = currencyService.ToPhpCentavos(r.Amount, r.Currency);
+            // Foreign invoices carry the rate they were booked at; PHP equivalent uses it, and
+            // the unrealized FX is the move from that rate to today's rate (never posted to the ledger).
+            var isForeign = !string.Equals(r.Currency, "PHP", StringComparison.OrdinalIgnoreCase) && r.FxRateUsed is > 0;
+            var phpCentavos = isForeign
+                ? (long)Math.Round(r.Amount * r.FxRateUsed!.Value * 100, MidpointRounding.AwayFromZero)
+                : currencyService.ToPhpCentavos(r.Amount, r.Currency);
+
+            long gain = 0, loss = 0;
+            if (isForeign && latestRates.TryGetValue(r.Currency, out var currentRate))
+            {
+                var probe = new Entities.Invoice
+                {
+                    Currency = r.Currency, FxRateUsed = r.FxRateUsed, OutstandingBalance = r.Amount
+                };
+                (gain, loss) = fxGainLossService.CalculateUnrealizedFx(probe, currentRate);
+            }
+
             var bucket = ArAgingBuckets.Classify(r.DaysOverdue);
             return new ArAgingItem(
                 r.InvoiceId, r.InvoiceNumber, r.ClientName,
                 r.IssuedDate, r.DueDate, r.Currency, r.Amount,
-                phpCentavos, r.DaysOverdue, bucket);
+                phpCentavos, r.DaysOverdue, bucket,
+                isForeign ? r.FxRateUsed : null, gain, loss);
         }).ToList();
 
         var summary = ArAgingBuckets.ComputeSummary(items);
 
-        return Ok(new ArAgingResponse(summary, items));
+        return Ok(new ArAgingResponse(
+            summary, items,
+            items.Sum(i => i.UnrealizedGainCentavos),
+            items.Sum(i => i.UnrealizedLossCentavos)));
     }
 
     [HttpGet("ar-aging/export")]
@@ -263,6 +287,7 @@ public class ReportsController(
         DateTimeOffset? DueDate,
         string Currency,
         decimal Amount,
+        decimal? FxRateUsed,
         int DaysOverdue);
 
     // ── Consolidated P&L ─────────────────────────────────────────────────────

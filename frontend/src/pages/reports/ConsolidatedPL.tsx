@@ -22,6 +22,11 @@ interface ConsolidatedPLResponse {
   rows: ConsolidatedReportRow[]
 }
 
+// FX gain (4040) and FX loss (5060) are reported together under Other Income / (Expenses)
+const FX_GAIN_CODE = '4040'
+const FX_LOSS_CODE = '5060'
+const isFxRow = (r: { accountCode: string }) => r.accountCode === FX_GAIN_CODE || r.accountCode === FX_LOSS_CODE
+
 // ── Date range presets ───────────────────────────────────────────────────────
 
 interface Preset {
@@ -145,7 +150,7 @@ export function ConsolidatedPLPage() {
     ]
   }, [data])
 
-  // Section subtotals
+  // Section subtotals (FX gain/loss rows are reported in their own "Other" section)
   const sectionTotals = useMemo(() => {
     if (!data) return {}
     const totals: Record<string, Record<string, number>> = {
@@ -154,6 +159,7 @@ export function ConsolidatedPLPage() {
       Expense: {},
     }
     for (const row of data.rows) {
+      if (isFxRow(row)) continue
       const t = totals[row.accountType]
       if (!t) continue
       for (const [k, v] of Object.entries(row.amountsBySubAccount)) {
@@ -164,15 +170,33 @@ export function ConsolidatedPLPage() {
     return totals
   }, [data])
 
-  // Net income per column
+  // Foreign Exchange Gain / (Loss) per column = FX gain (4040) − FX loss (5060)
+  const fxNet = useMemo(() => {
+    const result: Record<string, number> = {}
+    if (!data) return result
+    for (const row of data.rows) {
+      if (!isFxRow(row)) continue
+      const sign = row.accountCode === FX_GAIN_CODE ? 1 : -1
+      for (const [k, v] of Object.entries(row.amountsBySubAccount)) {
+        result[k] = (result[k] ?? 0) + sign * v
+      }
+      result['__total'] = (result['__total'] ?? 0) + sign * row.totalAmount
+    }
+    return result
+  }, [data])
+  const hasFxActivity = !!data && data.rows.some(isFxRow)
+
+  // Net income per column = Revenue − COGS − Operating Expenses + Other Income / (Expenses)
   const netIncome = useMemo(() => {
     if (!data) return {}
     const result: Record<string, number> = {}
     for (const row of data.rows) {
+      const sign = row.accountType === 'Revenue' ? 1 : -1
+      const signed = isFxRow(row) ? (row.accountCode === FX_GAIN_CODE ? 1 : -1) : sign
       for (const [k, v] of Object.entries(row.amountsBySubAccount)) {
-        result[k] = (result[k] ?? 0) + v
+        result[k] = (result[k] ?? 0) + signed * v
       }
-      result['__total'] = (result['__total'] ?? 0) + row.totalAmount
+      result['__total'] = (result['__total'] ?? 0) + signed * row.totalAmount
     }
     return result
   }, [data])
@@ -287,7 +311,7 @@ export function ConsolidatedPLPage() {
               </thead>
               <tbody>
                 {sections.map(({ type, label }) => {
-                  const sectionRows = data.rows.filter(r => r.accountType === type)
+                  const sectionRows = data.rows.filter(r => r.accountType === type && !isFxRow(r))
                   const totals = sectionTotals[type] ?? {}
                   if (sectionRows.length === 0) return null
                   return (
@@ -369,6 +393,48 @@ export function ConsolidatedPLPage() {
                     </>
                   )
                 })}
+
+                {/* Other Income / (Expenses) — realized FX gain/loss */}
+                {hasFxActivity && (
+                  <>
+                    <tr key="section-other" style={{ background: 'var(--info-bg)' }}>
+                      <td
+                        colSpan={columns.length + 2}
+                        style={{
+                          position: 'sticky',
+                          left: 0,
+                          fontWeight: 700,
+                          fontSize: 11,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.06em',
+                          color: 'var(--navy)',
+                          padding: '6px 12px',
+                        }}
+                      >
+                        Other Income / (Expenses)
+                      </td>
+                    </tr>
+                    <tr key="fx-net">
+                      <td
+                        style={{
+                          position: 'sticky',
+                          left: 0,
+                          background: 'var(--card-bg, #fff)',
+                          zIndex: 1,
+                          paddingLeft: 24,
+                        }}
+                      >
+                        Foreign Exchange Gain / (Loss)
+                      </td>
+                      {columns.map(col => (
+                        <td key={col.key} className="col-right" style={{ fontSize: 13 }}>
+                          {fmt(fxNet[col.key])}
+                        </td>
+                      ))}
+                      <td className="col-right" style={{ fontSize: 13 }}>{fmt(fxNet['__total'])}</td>
+                    </tr>
+                  </>
+                )}
 
                 {/* Net Income row */}
                 <tr style={{ background: 'var(--info-bg)', borderTop: '2px solid var(--navy)' }}>

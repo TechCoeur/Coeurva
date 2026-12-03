@@ -32,11 +32,16 @@ interface ArAgingItem {
   phpEquivalentCentavos: number
   daysOverdue: number
   bucket: string
+  fxRateUsed?: number | null
+  unrealizedGainCentavos?: number
+  unrealizedLossCentavos?: number
 }
 
 interface ArAgingResponse {
   summary: ArAgingBucketSummary
   items: ArAgingItem[]
+  totalUnrealizedGainCentavos?: number
+  totalUnrealizedLossCentavos?: number
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -427,13 +432,14 @@ export function ArAgingPage() {
                   >
                     Days Overdue {sortKey === 'daysOverdue' ? (sortDir === 'desc' ? '↓' : '↑') : ''}
                   </th>
+                  <th className="col-right">Unrealized FX</th>
                   <th>Bucket</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredItems.length === 0 && (
                   <tr>
-                    <td colSpan={10} style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>
+                    <td colSpan={11} style={{ textAlign: 'center', color: 'var(--muted)', padding: 32 }}>
                       No outstanding invoices found.
                     </td>
                   </tr>
@@ -461,9 +467,33 @@ export function ArAgingPage() {
                       <td style={{ fontSize: 12 }}>{item.dueDate ? item.dueDate.slice(0, 10) : '—'}</td>
                       <td style={{ fontSize: 12 }}>{item.currency}</td>
                       <td className="col-right" style={{ fontSize: 13 }}>{fmtRaw(item.amount, item.currency)}</td>
-                      <td className="col-right" style={{ fontSize: 13, fontWeight: 500 }}>{fmt(item.phpEquivalentCentavos)}</td>
+                      <td className="col-right" style={{ fontSize: 13, fontWeight: 500 }}>
+                        {fmt(item.phpEquivalentCentavos)}
+                        {item.fxRateUsed != null && item.currency !== 'PHP' && (
+                          <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>
+                            @ ₱{item.fxRateUsed.toFixed(2)}/{item.currency}
+                          </div>
+                        )}
+                      </td>
                       <td className="col-right" style={{ fontSize: 13, color: isOverdue ? bucketColor : 'var(--muted)' }}>
                         {item.daysOverdue > 0 ? item.daysOverdue : '—'}
+                      </td>
+                      <td className="col-right" style={{ fontSize: 12 }}>
+                        {(() => {
+                          const gain = item.unrealizedGainCentavos ?? 0
+                          const loss = item.unrealizedLossCentavos ?? 0
+                          if (gain === 0 && loss === 0) return <span style={{ color: 'var(--muted)' }}>—</span>
+                          return (
+                            <>
+                              <div style={{ color: gain > 0 ? 'var(--green, #1A7A48)' : 'var(--danger-fg, #DC2626)', fontWeight: 500 }}>
+                                {gain > 0 ? `+${fmt(gain)}` : `(${fmt(loss)})`}
+                              </div>
+                              <div style={{ fontSize: 10, color: 'var(--muted)' }}>
+                                Unrealized {gain > 0 ? 'gain' : 'loss'}
+                              </div>
+                            </>
+                          )
+                        })()}
                       </td>
                       <td>
                         <span

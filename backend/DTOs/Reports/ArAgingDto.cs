@@ -20,10 +20,15 @@ public record ArAgingItem(
     decimal Amount,
     long PhpEquivalentCentavos,
     int DaysOverdue,
-    string Bucket);
+    string Bucket,
+    decimal? FxRateUsed = null,
+    long UnrealizedGainCentavos = 0,
+    long UnrealizedLossCentavos = 0);
 
 public record ArAgingResponse(
     ArAgingBucketSummary Summary,
-    List<ArAgingItem> Items);
+    List<ArAgingItem> Items,
+    long TotalUnrealizedGainCentavos = 0,
+    long TotalUnrealizedLossCentavos = 0);
 
 public record BulkRemindRequest(List<Guid> InvoiceIds);

@@ -94,6 +94,7 @@ builder.Services.AddSingleton<IBackgroundJobLogService, BackgroundJobLogService>
 // Chain hash service + repositories
 builder.Services.AddSingleton<IChainHashService, ChainHashService>();
 builder.Services.AddSingleton<ICurrencyService, CurrencyService>();
+builder.Services.AddSingleton<IFxGainLossService, FxGainLossService>();
 
 // Exchange rate fetch service — daily pull from ExchangeRate-API, also invoked directly by the manual refresh endpoint
 builder.Services.AddHttpClient("ExchangeRateApi");
