@@ -22,6 +22,21 @@ public class ExchangeRateFetchService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Don't wait a full day on a fresh deploy / missed run: fetch now if today's rates are missing.
+        try
+        {
+            if (!await HasRatesForTodayAsync(stoppingToken))
+                await FetchAndStoreRatesAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch
+        {
+            // Already logged inside FetchAndStoreRatesAsync; the daily schedule will retry.
+        }
+
         await Task.Delay(GetDelayUntilNextRun(DateTimeOffset.UtcNow), stoppingToken);
 
         using var timer = new PeriodicTimer(TimeSpan.FromDays(1));
@@ -64,6 +79,14 @@ public class ExchangeRateFetchService(
         }
     }
 
+    private async Task<bool> HasRatesForTodayAsync(CancellationToken cancellationToken)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return await db.ExchangeRates.AnyAsync(er => er.EffectiveDate == today, cancellationToken);
+    }
+
     private async Task<Dictionary<string, decimal>> FetchRatesFromApiAsync(CancellationToken cancellationToken)
     {
         var apiKey = configuration["EXCHANGERATE_API_KEY"]
@@ -76,13 +99,20 @@ public class ExchangeRateFetchService(
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
 
+        if (doc.RootElement.TryGetProperty("result", out var result) && result.GetString() != "success")
+        {
+            var errorType = doc.RootElement.TryGetProperty("error-type", out var et) ? et.GetString() : "unknown";
+            throw new InvalidOperationException($"ExchangeRate-API returned an error result: {errorType}");
+        }
+
         var conversionRates = doc.RootElement.GetProperty("conversion_rates");
 
         var rates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         foreach (var code in TargetCurrencyCodes)
         {
-            if (conversionRates.TryGetProperty(code, out var rateElement))
-                rates[code] = rateElement.GetDecimal();
+            if (conversionRates.TryGetProperty(code, out var rateElement)
+                && rateElement.TryGetDecimal(out var rate) && rate > 0)
+                rates[code] = rate;
         }
 
         return rates;

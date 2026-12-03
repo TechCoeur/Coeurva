@@ -227,13 +227,37 @@ public class InvoiceRepository(
         var amount = subtotal - discountAmount + taxAmount;
         var now = DateTimeOffset.UtcNow;
 
+        // Re-stamp FX data so a draft edit (new lines, new currency) never leaves a stale rate / PHP total behind.
+        decimal? fxRateUsed = null;
+        if (!string.Equals(currency, "PHP", StringComparison.OrdinalIgnoreCase))
+        {
+            fxRateUsed = await connection.ExecuteScalarAsync<decimal?>(
+                new CommandDefinition(
+                    """
+                    SELECT er.rate
+                    FROM exchange_rates er
+                    JOIN currencies c ON c.id = er.from_currency_id AND upper(c.code) = upper(@Currency)
+                    JOIN currencies php ON php.id = er.to_currency_id AND php.code = 'PHP'
+                    ORDER BY er.effective_date DESC
+                    LIMIT 1
+                    """,
+                    new { Currency = currency },
+                    transaction,
+                    cancellationToken: cancellationToken));
+        }
+        long? phpEquivalentTotal = fxRateUsed is { } rate
+            ? (long)Math.Round(amount * rate * 100, MidpointRounding.AwayFromZero)
+            : null;
+
         var affected = await connection.ExecuteAsync(
             new CommandDefinition(
                 """
                 UPDATE invoices
                 SET client_id = @ClientId, currency = @Currency, tax_rate = @TaxRate, discount_amount = @DiscountAmount,
                     due_date = @DueDate, notes = @Notes, subtotal = @Subtotal, tax_amount = @TaxAmount,
-                    amount = @Amount, outstanding_balance = @Amount, updated_at = @UpdatedAt
+                    amount = @Amount, outstanding_balance = @Amount,
+                    fx_rate_used = @FxRateUsed, fx_rate_source = @FxRateSource, php_equivalent_total = @PhpEquivalentTotal,
+                    updated_at = @UpdatedAt
                 WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false AND status = 'draft'
                 """,
                 new
@@ -247,6 +271,9 @@ public class InvoiceRepository(
                     Subtotal = subtotal,
                     TaxAmount = taxAmount,
                     Amount = amount,
+                    FxRateUsed = fxRateUsed,
+                    FxRateSource = fxRateUsed is null ? null : "live",
+                    PhpEquivalentTotal = phpEquivalentTotal,
                     UpdatedAt = now,
                     Id = id,
                     TenantId = tenantId
