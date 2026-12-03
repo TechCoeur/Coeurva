@@ -316,12 +316,18 @@ public class ReportsController(
         return await conn.QueryAsync<PlLineRaw>(
             """
             SELECT
-                jel.sub_account_id   AS SubAccountId,
+                COALESCE(jel.sub_account_id, je.sub_account_id) AS SubAccountId,
                 coa.account_code     AS AccountCode,
                 coa.account_name     AS AccountName,
-                coa.account_type     AS AccountType,
-                SUM(jel.debit)       AS TotalDebit,
-                SUM(jel.credit)      AS TotalCredit
+                CASE lower(coa.account_type)
+                    WHEN 'revenue' THEN 'Revenue'
+                    WHEN 'cogs'    THEN 'COGS'
+                    WHEN 'expense' THEN 'Expense'
+                END AS AccountType,
+                -- Ledger-posted lines (auto-journal, FX) store centavos in debit_amount/credit_amount and leave the
+                -- legacy debit/credit (pesos) at 0, so both are summed, in pesos.
+                SUM(jel.debit  + jel.debit_amount  / 100.0) AS TotalDebit,
+                SUM(jel.credit + jel.credit_amount / 100.0) AS TotalCredit
             FROM journal_entry_lines jel
             JOIN journal_entries je  ON je.id  = jel.journal_entry_id
             JOIN chart_of_accounts coa ON coa.id = jel.chart_of_account_id
@@ -331,8 +337,8 @@ public class ReportsController(
               AND coa.is_deleted  = false
               AND je.entry_date  >= @From
               AND je.entry_date  <= @To
-              AND coa.account_type IN ('Revenue', 'COGS', 'Expense')
-            GROUP BY jel.sub_account_id, coa.account_code, coa.account_name, coa.account_type
+              AND lower(coa.account_type) IN ('revenue', 'cogs', 'expense')
+            GROUP BY COALESCE(jel.sub_account_id, je.sub_account_id), coa.account_code, coa.account_name, coa.account_type
             ORDER BY coa.account_code
             """,
             new { TenantId = tenantId, From = from, To = to });
@@ -350,12 +356,16 @@ public class ReportsController(
             SELECT
                 coa.account_code     AS AccountCode,
                 coa.account_name     AS AccountName,
-                coa.account_type     AS AccountType,
+                CASE lower(coa.account_type)
+                    WHEN 'revenue' THEN 'Revenue'
+                    WHEN 'cogs'    THEN 'COGS'
+                    WHEN 'expense' THEN 'Expense'
+                END AS AccountType,
                 i.currency           AS Currency,
-                SUM(jel.debit)                      AS TotalDebit,
-                SUM(jel.credit)                     AS TotalCredit,
-                SUM(jel.debit  / i.fx_rate_used)    AS OriginalDebit,
-                SUM(jel.credit / i.fx_rate_used)    AS OriginalCredit
+                SUM(jel.debit  + jel.debit_amount  / 100.0)                    AS TotalDebit,
+                SUM(jel.credit + jel.credit_amount / 100.0)                    AS TotalCredit,
+                SUM((jel.debit  + jel.debit_amount  / 100.0) / i.fx_rate_used) AS OriginalDebit,
+                SUM((jel.credit + jel.credit_amount / 100.0) / i.fx_rate_used) AS OriginalCredit
             FROM journal_entry_lines jel
             JOIN journal_entries je    ON je.id  = jel.journal_entry_id
             JOIN chart_of_accounts coa ON coa.id = jel.chart_of_account_id
@@ -369,7 +379,7 @@ public class ReportsController(
               AND i.fx_rate_used  > 0
               AND je.entry_date  >= @From
               AND je.entry_date  <= @To
-              AND coa.account_type IN ('Revenue', 'COGS', 'Expense')
+              AND lower(coa.account_type) IN ('revenue', 'cogs', 'expense')
             GROUP BY coa.account_code, coa.account_name, coa.account_type, i.currency
             ORDER BY coa.account_code
             """,
