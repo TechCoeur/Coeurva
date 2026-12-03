@@ -142,7 +142,7 @@ public class ReportsController(
             var bucket = ArAgingBuckets.Classify(r.DaysOverdue);
             return new ArAgingItem(
                 r.InvoiceId, r.InvoiceNumber, r.ClientName,
-                r.IssuedDate, r.DueDate, r.Currency, r.Amount,
+                AsUtc(r.IssuedDate), r.DueDate is { } due ? AsUtc(due) : null, r.Currency, r.Amount,
                 phpCentavos, r.DaysOverdue, bucket,
                 isForeign ? r.FxRateUsed : null, gain, loss);
         }).ToList();
@@ -297,16 +297,21 @@ public class ReportsController(
         return Ok(new { sent });
     }
 
-    private record ArAgingRaw(
-        Guid InvoiceId,
-        string InvoiceNumber,
-        string? ClientName,
-        DateTimeOffset IssuedDate,
-        DateTimeOffset? DueDate,
-        string Currency,
-        decimal Amount,
-        decimal? FxRateUsed,
-        int DaysOverdue);
+    /// <summary>Row as the database returns it (timestamps arrive as DateTime, which a positional record can't take as DateTimeOffset).</summary>
+    private sealed class ArAgingRaw
+    {
+        public Guid InvoiceId { get; set; }
+        public string InvoiceNumber { get; set; } = string.Empty;
+        public string? ClientName { get; set; }
+        public DateTime IssuedDate { get; set; }
+        public DateTime? DueDate { get; set; }
+        public string Currency { get; set; } = "PHP";
+        public decimal Amount { get; set; }
+        public decimal? FxRateUsed { get; set; }
+        public int DaysOverdue { get; set; }
+    }
+
+    private static DateTimeOffset AsUtc(DateTime d) => new(DateTime.SpecifyKind(d, DateTimeKind.Utc));
 
     // ── Consolidated P&L ─────────────────────────────────────────────────────
 

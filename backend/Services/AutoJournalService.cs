@@ -34,12 +34,16 @@ public sealed class AutoJournalService(ILedgerService ledgerService, IFxGainLoss
         var taxAmount = invoice.TaxAmount > 0 ? invoice.TaxAmount : 0m;
         var total     = invoice.Amount    > 0 ? invoice.Amount    : subtotal + taxAmount;
 
+        // The ledger is in PHP: foreign-currency invoices are booked at the rate stamped on the invoice.
+        var fx = FxGainLossService.IsForeign(invoice) ? invoice.FxRateUsed!.Value : 1m;
+        long ToPhpCents(decimal value) => ToCents(value * fx);
+
         var arAccountId      = await ResolveAccountAsync(conn, tx, invoice.TenantId, "1020"); // Accounts Receivable
         var vatPayableId     = taxAmount > 0 ? await ResolveAccountAsync(conn, tx, invoice.TenantId, "2020") : (Guid?)null;
 
         var lines = new List<JournalEntryLineInput>
         {
-            new(arAccountId, ToCents(total), 0, $"AR — {invoice.InvoiceNumber}")
+            new(arAccountId, ToPhpCents(total), 0, $"AR — {invoice.InvoiceNumber}")
         };
 
         if (lineItems.Count > 0)
@@ -49,17 +53,26 @@ public sealed class AutoJournalService(ILedgerService ledgerService, IFxGainLoss
             {
                 var revenueId = await ResolveAccountAsync(conn, tx, invoice.TenantId, grp.Key);
                 var lineTotal = grp.Sum(l => l.Amount) - invoice.DiscountAmount / lineItems.Count;
-                lines.Add(new(revenueId, 0, ToCents(lineTotal), $"Revenue — {invoice.InvoiceNumber}"));
+                lines.Add(new(revenueId, 0, ToPhpCents(lineTotal), $"Revenue — {invoice.InvoiceNumber}"));
             }
         }
         else
         {
             var revenueId = await ResolveAccountAsync(conn, tx, invoice.TenantId, "4010");
-            lines.Add(new(revenueId, 0, ToCents(subtotal - invoice.DiscountAmount), $"Revenue — {invoice.InvoiceNumber}"));
+            lines.Add(new(revenueId, 0, ToPhpCents(subtotal - invoice.DiscountAmount), $"Revenue — {invoice.InvoiceNumber}"));
         }
 
         if (vatPayableId.HasValue && taxAmount > 0)
-            lines.Add(new(vatPayableId.Value, 0, ToCents(taxAmount), $"VAT Payable — {invoice.InvoiceNumber}"));
+            lines.Add(new(vatPayableId.Value, 0, ToPhpCents(taxAmount), $"VAT Payable — {invoice.InvoiceNumber}"));
+
+        // Converting each line at the rate can leave a centavo of rounding drift; absorb it in the first revenue line
+        // so debits and credits stay equal (PHP invoices are unaffected: fx = 1 and the original behaviour is kept).
+        if (fx != 1m && lines.Count > 1)
+        {
+            var drift = lines[0].DebitAmount - lines.Skip(1).Sum(l => l.CreditAmount);
+            if (drift != 0)
+                lines[1] = lines[1] with { CreditAmount = lines[1].CreditAmount + drift };
+        }
 
         var input = new JournalEntryInput(
             TenantId:        invoice.TenantId,
