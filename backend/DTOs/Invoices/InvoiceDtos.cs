@@ -11,7 +11,8 @@ public record CreateInvoiceRequest(
     decimal DiscountAmount,
     DateTimeOffset? DueDate,
     string? Notes,
-    List<CreateInvoiceLineRequest> Lines)
+    List<CreateInvoiceLineRequest> Lines,
+    decimal? FxRateOverride = null)
 {
     public string Currency { get; init; } = string.IsNullOrWhiteSpace(Currency) ? "PHP" : Currency;
 }
@@ -25,7 +26,8 @@ public record UpdateInvoiceRequest(
     decimal DiscountAmount,
     DateTimeOffset? DueDate,
     string? Notes,
-    List<UpdateInvoiceLineRequest> Lines);
+    List<UpdateInvoiceLineRequest> Lines,
+    decimal? FxRateOverride = null);
 
 public record InvoiceLineItemResponse(Guid Id, string Description, decimal Quantity, decimal UnitPrice, decimal Amount);
 
@@ -54,7 +56,8 @@ public record InvoiceResponse(
     DateTimeOffset UpdatedAt,
     decimal? FxRateUsed,
     string? FxRateSource,
-    long? PhpEquivalentTotal);
+    long? PhpEquivalentTotal,
+    decimal? FxRateLive = null);
 
 public record PublicInvoiceResponse(
     Guid Id,
@@ -111,6 +114,7 @@ public class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRequ
         RuleFor(x => x.TaxRate).InclusiveBetween(0, 1);
         RuleFor(x => x.DiscountAmount).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Lines).NotEmpty().WithMessage("At least one line item is required.");
+        RuleFor(x => x.FxRateOverride).GreaterThan(0).When(x => x.FxRateOverride.HasValue);
         RuleForEach(x => x.Lines).SetValidator(new UpdateInvoiceLineRequestValidator());
     }
 }

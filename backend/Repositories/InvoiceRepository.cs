@@ -12,7 +12,7 @@ public interface IInvoiceRepository
     Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
-    Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default);
+    Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, decimal? fxRateOverride = null, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
     Task<IEnumerable<Invoice>> GetDueForReminderAsync(Guid tenantId, int daysOffset, CancellationToken cancellationToken = default);
     Task<bool> SetRemindersDisabledAsync(Guid id, Guid tenantId, bool remindersDisabled, CancellationToken cancellationToken = default);
@@ -75,11 +75,11 @@ public class InvoiceRepository(
                 INSERT INTO invoices (
                     id, tenant_id, sub_account_id, invoice_number, amount, outstanding_balance, status, currency,
                     issued_date, due_date, chain_hash, client_id, subtotal, discount_amount, tax_rate, tax_amount,
-                    notes, created_by, fx_rate_used, fx_rate_source, php_equivalent_total, is_deleted, created_at, updated_at)
+                    notes, created_by, fx_rate_used, fx_rate_source, fx_rate_live, php_equivalent_total, is_deleted, created_at, updated_at)
                 VALUES (
                     @Id, @TenantId, @SubAccountId, @InvoiceNumber, @Amount, @OutstandingBalance, @Status, @Currency,
                     @IssuedDate, @DueDate, @ChainHash, @ClientId, @Subtotal, @DiscountAmount, @TaxRate, @TaxAmount,
-                    @Notes, @CreatedBy, @FxRateUsed, @FxRateSource, @PhpEquivalentTotal, false, @CreatedAt, @UpdatedAt)
+                    @Notes, @CreatedBy, @FxRateUsed, @FxRateSource, @FxRateLive, @PhpEquivalentTotal, false, @CreatedAt, @UpdatedAt)
                 """,
                 new
                 {
@@ -103,6 +103,7 @@ public class InvoiceRepository(
                     invoice.CreatedBy,
                     invoice.FxRateUsed,
                     invoice.FxRateSource,
+                    invoice.FxRateLive,
                     invoice.PhpEquivalentTotal,
                     CreatedAt = invoice.CreatedAt == default ? now : invoice.CreatedAt,
                     UpdatedAt = now
@@ -216,6 +217,7 @@ public class InvoiceRepository(
         DateTimeOffset? dueDate,
         string? notes,
         IReadOnlyList<InvoiceLineItem> lines,
+        decimal? fxRateOverride = null,
         CancellationToken cancellationToken = default)
     {
         using var connection = (NpgsqlConnection)dapperContext.CreateConnection();
@@ -228,10 +230,10 @@ public class InvoiceRepository(
         var now = DateTimeOffset.UtcNow;
 
         // Re-stamp FX data so a draft edit (new lines, new currency) never leaves a stale rate / PHP total behind.
-        decimal? fxRateUsed = null;
+        decimal? fxRateLive = null;
         if (!string.Equals(currency, "PHP", StringComparison.OrdinalIgnoreCase))
         {
-            fxRateUsed = await connection.ExecuteScalarAsync<decimal?>(
+            fxRateLive = await connection.ExecuteScalarAsync<decimal?>(
                 new CommandDefinition(
                     """
                     SELECT er.rate
@@ -245,6 +247,9 @@ public class InvoiceRepository(
                     transaction,
                     cancellationToken: cancellationToken));
         }
+        // A manual override only applies to foreign-currency invoices; the live rate is always kept alongside it.
+        var isManual = fxRateOverride is > 0 && !string.Equals(currency, "PHP", StringComparison.OrdinalIgnoreCase);
+        decimal? fxRateUsed = isManual ? fxRateOverride : fxRateLive;
         long? phpEquivalentTotal = fxRateUsed is { } rate
             ? (long)Math.Round(amount * rate * 100, MidpointRounding.AwayFromZero)
             : null;
@@ -256,7 +261,7 @@ public class InvoiceRepository(
                 SET client_id = @ClientId, currency = @Currency, tax_rate = @TaxRate, discount_amount = @DiscountAmount,
                     due_date = @DueDate, notes = @Notes, subtotal = @Subtotal, tax_amount = @TaxAmount,
                     amount = @Amount, outstanding_balance = @Amount,
-                    fx_rate_used = @FxRateUsed, fx_rate_source = @FxRateSource, php_equivalent_total = @PhpEquivalentTotal,
+                    fx_rate_used = @FxRateUsed, fx_rate_source = @FxRateSource, fx_rate_live = @FxRateLive, php_equivalent_total = @PhpEquivalentTotal,
                     updated_at = @UpdatedAt
                 WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = false AND status = 'draft'
                 """,
@@ -272,7 +277,8 @@ public class InvoiceRepository(
                     TaxAmount = taxAmount,
                     Amount = amount,
                     FxRateUsed = fxRateUsed,
-                    FxRateSource = fxRateUsed is null ? null : "live",
+                    FxRateSource = fxRateUsed is null ? null : isManual ? "manual" : "live",
+                    FxRateLive = fxRateLive,
                     PhpEquivalentTotal = phpEquivalentTotal,
                     UpdatedAt = now,
                     Id = id,

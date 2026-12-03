@@ -64,8 +64,10 @@ public class PdfService(
     /// file-scoped InvoiceDocument type) so its exact wording can be asserted
     /// directly in tests without having to parse rendered PDF glyphs.
     /// </summary>
-    public static string FormatPhpEquivalentLine(decimal phpEquivalent, decimal fxRate, string currency, DateTimeOffset issuedDate) =>
-        $"PHP Equivalent: ₱{phpEquivalent:N2} at ₱{fxRate:N4}/{currency} on {issuedDate:MMM d, yyyy}";
+    public static string FormatPhpEquivalentLine(decimal phpEquivalent, decimal fxRate, string currency, DateTimeOffset issuedDate, string? fxRateSource = null) =>
+        string.Equals(fxRateSource, "manual", StringComparison.OrdinalIgnoreCase)
+            ? $"PHP Equivalent: ₱{phpEquivalent:N2} at ₱{fxRate:N2}/{currency} (Custom Rate)"
+            : $"PHP Equivalent: ₱{phpEquivalent:N2} at ₱{fxRate:N4}/{currency} on {issuedDate:MMM d, yyyy}";
 }
 
 file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byte[]? logoBytes, string payUrl) : IDocument
@@ -183,7 +185,7 @@ file class InvoiceDocument(Invoice invoice, Tenant? tenant, Contact? client, byt
                         ? cents / 100m
                         : invoice.Amount * fxRate;
                     totals.Item().PaddingTop(2).AlignRight().Text(
-                        PdfService.FormatPhpEquivalentLine(phpEquivalent, fxRate, invoice.Currency, invoice.IssuedDate))
+                        PdfService.FormatPhpEquivalentLine(phpEquivalent, fxRate, invoice.Currency, invoice.IssuedDate, invoice.FxRateSource))
                         .FontSize(8).FontColor(Colors.Grey.Medium);
                 }
             });

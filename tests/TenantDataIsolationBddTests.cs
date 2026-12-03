@@ -87,7 +87,7 @@ public class TenantDataIsolationBddTests
 
         public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency,
             decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes,
-            IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            IReadOnlyList<InvoiceLineItem> lines, decimal? fxRateOverride = null, CancellationToken ct = default)
             => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
@@ -136,7 +136,7 @@ public class TenantDataIsolationBddTests
 
         public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency,
             decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes,
-            IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+            IReadOnlyList<InvoiceLineItem> lines, decimal? fxRateOverride = null, CancellationToken ct = default)
             => Task.FromResult(true);
 
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
@@ -267,7 +267,7 @@ public class TenantDataIsolationBddTests
             onGetAll(tenantId);
             return Task.FromResult(Enumerable.Empty<Invoice>());
         }
-        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, CancellationToken ct = default)
+        public Task<bool> UpdateAsync(Guid id, Guid tenantId, Guid clientId, string currency, decimal taxRate, decimal discountAmount, DateTimeOffset? dueDate, string? notes, IReadOnlyList<InvoiceLineItem> lines, decimal? fxRateOverride = null, CancellationToken ct = default)
             => Task.FromResult(true);
         public Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken ct = default)
             => Task.CompletedTask;

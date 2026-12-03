@@ -295,6 +295,19 @@ public class ForeignCurrencyInvoiceBddTests
         Assert.Equal("PHP Equivalent: ₱58,500.00 at ₱58.5000/USD on Jul 24, 2026", line);
     }
 
+    [Fact]
+    public void ManualOverride_FormatPhpEquivalentLine_LabelsCustomRate()
+    {
+        // Given: an invoice used a custom rate
+        var issuedDate = new DateTimeOffset(2026, 7, 24, 0, 0, 0, TimeSpan.Zero);
+
+        // Then: the PDF line shows "₱58.50/USD (Custom Rate)"
+        var line = PdfService.FormatPhpEquivalentLine(58_500.00m, 58.50m, "USD", issuedDate, "manual");
+
+        Assert.Contains("₱58.50/USD (Custom Rate)", line);
+        Assert.DoesNotContain("Jul 24, 2026", line);
+    }
+
     [SkippableFact]
     public async Task Scenario2_DownloadPdf_ForUsdInvoiceGeneratesSuccessfully()
     {

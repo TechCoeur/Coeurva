@@ -19,6 +19,8 @@ public class Invoice : SoftDeletableEntity
     public decimal TaxAmount { get; set; }
     public decimal FxRate { get; set; } = 1m;
     public decimal? FxRateUsed { get; set; }
+    /// <summary>Live market rate at creation/edit time. Kept alongside FxRateUsed so a manual override never loses the live rate.</summary>
+    public decimal? FxRateLive { get; set; }
     public string? FxRateSource { get; set; }
     public long? PhpEquivalentTotal { get; set; }
     public string? Notes { get; set; }

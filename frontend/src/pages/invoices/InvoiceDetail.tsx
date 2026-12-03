@@ -23,6 +23,10 @@ interface InvoiceDetailResponse {
   lines: { id: string; description: string; quantity: number; unitPrice: number; amount: number }[]
   createdAt: string
   updatedAt: string
+  fxRateUsed?: number | null
+  fxRateSource?: string | null
+  fxRateLive?: number | null
+  phpEquivalentTotal?: number | null
 }
 
 export function InvoiceDetail() {
@@ -94,6 +98,15 @@ export function InvoiceDetail() {
           <div>
             <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 2 }}>Total</div>
             <div className="amount-primary">{invoice.currency} {invoice.amount.toFixed(2)}</div>
+            {invoice.currency !== 'PHP' && invoice.fxRateUsed != null && (
+              <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                {invoice.phpEquivalentTotal != null && `₱${(invoice.phpEquivalentTotal / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · `}
+                ₱{invoice.fxRateUsed.toFixed(2)}/{invoice.currency}{' '}
+                {invoice.fxRateSource === 'manual'
+                  ? '(Custom Rate)'
+                  : `(Live Rate on ${new Date(invoice.issuedDate).toLocaleDateString()})`}
+              </div>
+            )}
           </div>
         </div>
       </div>

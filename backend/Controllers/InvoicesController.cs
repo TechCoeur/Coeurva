@@ -132,10 +132,19 @@ public class InvoicesController(
         if (!string.Equals(request.Currency, "PHP", StringComparison.OrdinalIgnoreCase))
         {
             var rates = await currencyService.GetLatestRatesAsync();
-            if (rates.TryGetValue(request.Currency, out var rate))
+            rates.TryGetValue(request.Currency, out var liveRate);
+            if (request.FxRateOverride is { } overrideRate and > 0)
             {
-                invoice.FxRateUsed = rate;
+                // Invoice-scoped manual override; the live rate is kept alongside it.
+                invoice.FxRateUsed = overrideRate;
+                invoice.FxRateSource = "manual";
+                invoice.FxRateLive = liveRate > 0 ? liveRate : null;
+            }
+            else if (liveRate > 0)
+            {
+                invoice.FxRateUsed = liveRate;
                 invoice.FxRateSource = "live";
+                invoice.FxRateLive = liveRate;
             }
         }
 
@@ -183,7 +192,7 @@ public class InvoicesController(
 
         var success = await invoiceRepository.UpdateAsync(
             id, tenantId, request.ClientId, request.Currency, request.TaxRate, request.DiscountAmount,
-            request.DueDate, request.Notes, lines, cancellationToken);
+            request.DueDate, request.Notes, lines, request.FxRateOverride, cancellationToken);
 
         if (!success)
             return UnprocessableEntity(new { error = "Only draft invoices can be edited." });
@@ -457,5 +466,6 @@ public class InvoicesController(
         invoice.UpdatedAt,
         invoice.FxRateUsed,
         invoice.FxRateSource,
-        invoice.PhpEquivalentTotal);
+        invoice.PhpEquivalentTotal,
+        invoice.FxRateLive);
 }

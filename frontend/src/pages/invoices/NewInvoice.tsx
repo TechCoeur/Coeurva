@@ -49,7 +49,7 @@ interface InvoiceResponse {
   updatedAt: string
 }
 
-function buildPayload(values: FormValues) {
+function buildPayload(values: FormValues, fxRateOverride: number | null = null) {
   return {
     clientId: values.clientId,
     currency: values.currency,
@@ -57,6 +57,8 @@ function buildPayload(values: FormValues) {
     discountAmount: values.discountAmount,
     dueDate: values.dueDate || null,
     notes: values.notes || null,
+    // Only sent while an override is active and the invoice is in a foreign currency
+    ...(fxRateOverride !== null && values.currency !== 'PHP' ? { fxRateOverride } : {}),
     lines: values.lines.map(l => ({
       description: l.description,
       quantity: l.quantity,
@@ -97,8 +99,32 @@ export function NewInvoice() {
   const formatMoney = (n: number) =>
     formatCurrency(Math.round(n * 100), currency || 'PHP')
 
-  const fxRate = currency && currency !== 'PHP' ? rates[currency] : undefined
+  // ---- Manual rate override (invoice-scoped; never persisted globally) ----
+  const [overrideActive, setOverrideActive] = useState(false)
+  const [overrideInput, setOverrideInput] = useState('')
+
+  const liveRate = currency && currency !== 'PHP' ? rates[currency] : undefined
+  const parsedOverride = Number(overrideInput)
+  const overrideValid = overrideActive && Number.isFinite(parsedOverride) && parsedOverride >= 0.01
+  const overrideRate = overrideValid ? parsedOverride : null
+  const fxRate = overrideRate ?? liveRate
   const phpEquivalent = fxRate ? total * fxRate : null
+
+  function enableOverride() {
+    setOverrideInput(liveRate ? liveRate.toFixed(2) : '')
+    setOverrideActive(true)
+  }
+
+  function resetToLiveRate() {
+    setOverrideInput('')
+    setOverrideActive(false)
+  }
+
+  // Switching currency invalidates any override entered for the previous one
+  useEffect(() => {
+    setOverrideActive(false)
+    setOverrideInput('')
+  }, [currency])
 
   // ---- Client selector ----
   const [selectedClient, setSelectedClient] = useState<SelectableClient | null>(null)
@@ -115,6 +141,8 @@ export function NewInvoice() {
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const invoiceIdRef = useRef<string | null>(null)
   const autosaveEnabledRef = useRef(true)
+  const overrideRateRef = useRef<number | null>(null)
+  overrideRateRef.current = overrideRate
 
   useEffect(() => {
     invoiceIdRef.current = invoiceId
@@ -136,7 +164,7 @@ export function NewInvoice() {
 
       setSaveState('saving')
       try {
-        await apiClient.patch(`/invoices/${currentId}`, buildPayload(parsed.data))
+        await apiClient.patch(`/invoices/${currentId}`, buildPayload(parsed.data, overrideRateRef.current))
         setSaveState('saved')
       } catch (err: any) {
         const status = err?.response?.status
@@ -154,12 +182,16 @@ export function NewInvoice() {
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [JSON.stringify(watchedValues)])
+  }, [JSON.stringify(watchedValues), overrideRate])
 
   const onSubmit = async (values: FormValues) => {
     setErrorMessage(null)
+    if (overrideActive && overrideRate === null) {
+      setErrorMessage('Enter a custom rate of at least 0.01, or reset to the live rate.')
+      return
+    }
     try {
-      const res = await apiClient.post<InvoiceResponse>('/invoices', buildPayload(values))
+      const res = await apiClient.post<InvoiceResponse>('/invoices', buildPayload(values, overrideRate))
       setInvoiceId(res.data.id)
       autosaveEnabledRef.current = true
       setSaveState('saved')
@@ -385,19 +417,39 @@ export function NewInvoice() {
             </div>
           </div>
 
-          {phpEquivalent !== null && fxRate && (
-            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #ddd)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                1 {currency} = ₱{fxRate.toFixed(2)} (live rate) — PHP equivalent: {formatCurrency(Math.round(phpEquivalent * 100), 'PHP')}
-              </span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled
-                title="Manual rate override is coming soon"
-              >
-                Override
-              </button>
+          {currency !== 'PHP' && liveRate && (
+            <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--border, #ddd)', display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {overrideActive ? (
+                <>
+                  <span className="badge" style={{ fontSize: 11, fontWeight: 600 }}>Custom Rate</span>
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>1 {currency} = ₱</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    aria-label="Custom exchange rate"
+                    className="form-input text-right"
+                    style={{ width: 110 }}
+                    value={overrideInput}
+                    onChange={e => setOverrideInput(e.target.value)}
+                  />
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    PHP equivalent: {formatCurrency(Math.round((phpEquivalent ?? 0) * 100), 'PHP')}
+                  </span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={resetToLiveRate}>
+                    Reset to live rate
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                    1 {currency} = ₱{liveRate.toFixed(2)} (live rate) — PHP equivalent: {formatCurrency(Math.round((phpEquivalent ?? 0) * 100), 'PHP')}
+                  </span>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={enableOverride}>
+                    Override rate
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>

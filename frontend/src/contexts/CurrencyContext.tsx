@@ -37,7 +37,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
           headers: { Authorization: `Bearer ${session.access_token}` },
         })
         if (!res.ok) throw new Error('rates fetch failed')
-        const data = (await res.json()) as Record<string, number>
+        // API returns { rates, lastUpdated }; tolerate the legacy flat map too.
+        const body = (await res.json()) as { rates?: Record<string, number> } & Record<string, number>
+        const data = (body.rates ?? body) as Record<string, number>
         if (!cancelled) setRates(data)
       } catch {
         // keep default { PHP: 1 } fallback
