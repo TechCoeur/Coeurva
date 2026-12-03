@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
+import { ReportTable, type ReportTableSection } from '../../components/reports/ReportTable'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -17,9 +18,20 @@ interface ConsolidatedReportRow {
   totalAmount: number
 }
 
+interface ForeignCurrencyDetail {
+  accountCode: string
+  accountName: string
+  accountType: 'Revenue' | 'COGS' | 'Expense'
+  currency: string
+  originalAmountCentavos: number
+  fxRateUsed: number
+  phpEquivalentCentavos: number
+}
+
 interface ConsolidatedPLResponse {
   subAccounts: SubAccountSummary[]
   rows: ConsolidatedReportRow[]
+  foreignDetails?: ForeignCurrencyDetail[]
 }
 
 // FX gain (4040) and FX loss (5060) are reported together under Other Income / (Expenses)
@@ -199,6 +211,28 @@ export function ConsolidatedPLPage() {
       result['__total'] = (result['__total'] ?? 0) + signed * row.totalAmount
     }
     return result
+  }, [data])
+
+  // Dual-currency detail: foreign-currency amounts with PHP equivalent and rate, totals in PHP
+  const fxSections = useMemo<ReportTableSection[]>(() => {
+    const details = data?.foreignDetails ?? []
+    const titles: Record<string, string> = { Revenue: 'Revenue', COGS: 'Cost of Goods Sold', Expense: 'Operating Expenses' }
+    return (['Revenue', 'COGS', 'Expense'] as const)
+      .map(type => ({
+        key: type,
+        title: titles[type],
+        rows: details
+          .filter(d => d.accountType === type)
+          .map(d => ({
+            key: `${d.accountCode}-${d.currency}`,
+            label: `${d.accountCode} ${d.accountName}`,
+            currency: d.currency,
+            originalAmountCentavos: d.originalAmountCentavos,
+            fxRateUsed: d.fxRateUsed,
+            phpEquivalentCentavos: d.phpEquivalentCentavos,
+          })),
+      }))
+      .filter(s => s.rows.length > 0)
   }, [data])
 
   const sections: Array<{ type: 'Revenue' | 'COGS' | 'Expense'; label: string }> = [
@@ -480,6 +514,13 @@ export function ConsolidatedPLPage() {
                 </tr>
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && !error && data && fxSections.length > 0 && (
+          <div style={{ padding: 16, borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Foreign-currency activity</div>
+            <ReportTable sections={fxSections} amountHeader="Original amount" />
           </div>
         )}
 

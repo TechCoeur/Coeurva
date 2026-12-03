@@ -11,6 +11,7 @@ import {
 } from 'recharts'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
+import { ReportTable, type ReportTableSection } from '../../components/reports/ReportTable'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -149,6 +150,25 @@ export function ArAgingPage() {
       return sortDir === 'asc' ? av - bv : bv - av
     })
   }, [data, activeBucket, sortKey, sortDir])
+
+  // Dual-currency view of foreign receivables: original amount, PHP equivalent @ rate, totals in PHP
+  const fxSections = useMemo<ReportTableSection[]>(() => {
+    if (!data) return []
+    return BUCKETS.map(bucket => ({
+      key: bucket,
+      title: BUCKET_LABELS[bucket],
+      rows: data.items
+        .filter(i => i.bucket === bucket && i.currency !== 'PHP' && i.fxRateUsed != null)
+        .map(i => ({
+          key: i.invoiceId,
+          label: `${i.invoiceNumber}${i.clientName ? ` — ${i.clientName}` : ''}`,
+          currency: i.currency,
+          originalAmountCentavos: Math.round(i.amount * 100),
+          fxRateUsed: i.fxRateUsed,
+          phpEquivalentCentavos: i.phpEquivalentCentavos,
+        })),
+    })).filter(s => s.rows.length > 0)
+  }, [data])
 
   function toggleSort(key: typeof sortKey) {
     if (sortKey === key) {
@@ -515,6 +535,13 @@ export function ArAgingPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {data && fxSections.length > 0 && (
+          <div style={{ padding: 16, borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>Foreign-currency receivables</div>
+            <ReportTable sections={fxSections} grandTotalLabel="Total Foreign Receivables" amountHeader="Outstanding" />
           </div>
         )}
       </div>

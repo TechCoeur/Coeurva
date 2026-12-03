@@ -43,6 +43,25 @@ public static class ConsolidatedReportPivot
     }
 
     /// <summary>
+    /// Folds invoice-linked journal lines into one dual-currency row per (account, currency):
+    /// original amount, weighted-average rate (PHP ÷ original) and PHP equivalent.
+    /// </summary>
+    public static List<ForeignCurrencyDetail> BuildForeignDetails(IEnumerable<PlForeignLineRaw> lines) =>
+        lines
+            .GroupBy(l => new { l.AccountCode, l.AccountName, l.AccountType, l.Currency })
+            .OrderBy(g => g.Key.AccountCode).ThenBy(g => g.Key.Currency)
+            .Select(g =>
+            {
+                var php  = g.Sum(l => NetAmount(g.Key.AccountType, l.TotalDebit, l.TotalCredit));
+                var orig = g.Sum(l => NetAmount(g.Key.AccountType, l.OriginalDebit, l.OriginalCredit));
+                var rate = orig == 0 ? 0m : Math.Round((decimal)php / orig, 6);
+                return new ForeignCurrencyDetail(
+                    g.Key.AccountCode, g.Key.AccountName, g.Key.AccountType, g.Key.Currency, orig, rate, php);
+            })
+            .Where(d => d.OriginalAmountCentavos != 0 || d.PhpEquivalentCentavos != 0)
+            .ToList();
+
+    /// <summary>
     /// Returns net amount in centavos. Positive = increases the P&L line naturally
     /// (revenue credit-side, expense debit-side).
     /// </summary>
