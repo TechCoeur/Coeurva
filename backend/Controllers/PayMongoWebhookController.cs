@@ -90,7 +90,7 @@ public class PayMongoWebhookController(
             tx,
             new RecordPaymentCommand(
                 invoiceId, amount, "online", method, DateTimeOffset.UtcNow,
-                ReferenceNumber: paymongoPaymentId, PayMongoPaymentId: paymongoPaymentId),
+                ReferenceNumber: paymongoPaymentId, Provider: "paymongo", ProviderPaymentId: paymongoPaymentId),
             cancellationToken);
 
         if (result.Outcome != RecordPaymentOutcome.Recorded)

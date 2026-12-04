@@ -13,7 +13,8 @@ public sealed record RecordPaymentCommand(
     string? ReferenceNumber = null,
     string? Notes = null,
     Guid? RecordedBy = null,
-    string? PayMongoPaymentId = null);
+    string? Provider = null,
+    string? ProviderPaymentId = null);
 
 public enum RecordPaymentOutcome { Recorded, InvoiceNotFound, NotPayable, InvalidAmount, Duplicate }
 
@@ -55,12 +56,12 @@ public sealed class PaymentRecorder(IAutoJournalService autoJournalService) : IP
         if (invoice is null)
             return new RecordPaymentResult(RecordPaymentOutcome.InvoiceNotFound, Error: "Invoice not found.");
 
-        if (command.PayMongoPaymentId is not null)
+        if (command.ProviderPaymentId is not null)
         {
             var existing = await conn.ExecuteScalarAsync<Guid?>(
                 new CommandDefinition(
-                    "SELECT id FROM payments WHERE paymongo_payment_id = @Pid",
-                    new { Pid = command.PayMongoPaymentId }, tx, cancellationToken: cancellationToken));
+                    "SELECT id FROM payments WHERE provider = @Provider AND provider_payment_id = @Pid",
+                    new { command.Provider, Pid = command.ProviderPaymentId }, tx, cancellationToken: cancellationToken));
             if (existing is not null)
                 return new RecordPaymentResult(
                     RecordPaymentOutcome.Duplicate, existing, invoice.Status, invoice.AmountPaid, invoice.OutstandingBalance);
@@ -92,11 +93,11 @@ public sealed class PaymentRecorder(IAutoJournalService autoJournalService) : IP
                 INSERT INTO payments
                     (id, tenant_id, sub_account_id, reference_number, amount, paid_at, invoice_id,
                      fx_rate, foreign_amount, payment_type, method, notes, currency,
-                     paymongo_payment_id, recorded_by, is_deleted, created_at, updated_at)
+                     provider, provider_payment_id, recorded_by, is_deleted, created_at, updated_at)
                 VALUES
                     (@Id, @TenantId, @SubAccountId, @Reference, @Amount, @PaidAt, @InvoiceId,
                      1, 0, @PaymentType, @Method, @Notes, @Currency,
-                     @PayMongoPaymentId, @RecordedBy, false, NOW(), NOW())
+                     @Provider, @ProviderPaymentId, @RecordedBy, false, NOW(), NOW())
                 """,
                 new
                 {
@@ -111,7 +112,8 @@ public sealed class PaymentRecorder(IAutoJournalService autoJournalService) : IP
                     command.Method,
                     command.Notes,
                     invoice.Currency,
-                    command.PayMongoPaymentId,
+                    command.Provider,
+                    command.ProviderPaymentId,
                     command.RecordedBy,
                 }, tx, cancellationToken: cancellationToken));
 

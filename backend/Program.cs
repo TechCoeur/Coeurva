@@ -114,7 +114,11 @@ builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
-builder.Services.AddHttpClient<IPayMongoService, PayMongoService>();
+builder.Services.AddHttpClient<Coeurva.Api.Services.Payments.HitPayProvider>();
+builder.Services.AddTransient<Coeurva.Api.Services.Payments.IPaymentProvider>(sp => sp.GetRequiredService<Coeurva.Api.Services.Payments.HitPayProvider>());
+builder.Services.AddScoped<Coeurva.Api.Services.Payments.IPaymentProviderRegistry, Coeurva.Api.Services.Payments.PaymentProviderRegistry>();
+builder.Services.AddScoped<Coeurva.Api.Services.Payments.IGatewayCredentialStore, Coeurva.Api.Services.Payments.GatewayCredentialStore>();
+builder.Services.AddScoped<Coeurva.Api.Services.Payments.IPaymentConfirmationService, Coeurva.Api.Services.Payments.PaymentConfirmationService>();
 builder.Services.AddScoped<IReconciliationService, ReconciliationService>();
 
 // Auth service — uses HttpClient to call Supabase GoTrue

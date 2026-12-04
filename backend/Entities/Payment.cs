@@ -13,6 +13,7 @@ public class Payment : SoftDeletableEntity
     public string? Method { get; set; }
     public string? Notes { get; set; }
     public string? Currency { get; set; }
-    public string? PayMongoPaymentId { get; set; }
+    public string? Provider { get; set; }
+    public string? ProviderPaymentId { get; set; }
     public Guid? RecordedBy { get; set; }
 }

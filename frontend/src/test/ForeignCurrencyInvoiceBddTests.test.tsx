@@ -179,6 +179,7 @@ describe('Scenario: Payment link accepts the invoice currency', () => {
         fxRateUsed: 58.5,
         fxRateSource: 'live',
         phpEquivalentTotal: 58_500_00,
+        gateways: [], // no connected gateway supports USD
       },
     })
 
@@ -209,6 +210,7 @@ describe('Scenario: Payment link accepts the invoice currency', () => {
         fxRateUsed: null,
         fxRateSource: null,
         phpEquivalentTotal: null,
+        gateways: [{ key: 'hitpay', displayName: 'HitPay' }],
       },
     })
 

@@ -1,5 +1,5 @@
 /**
- * Features: PayMongo Payment Acceptance (CRVA-77), Payment Links (CRVA-78),
+ * Features: Online Payment Acceptance via the business's own gateway (CRVA-77), Payment Links (CRVA-78),
  * Manual Payment Recording (CRVA-80) — UI scenarios.
  * Backend scenarios (webhook, journals, balances) live in tests/PaymentsBddTests.cs.
  */
@@ -14,19 +14,17 @@ import { PaymentSuccess } from '../pages/pay/PaymentSuccess'
 import { InvoiceDetail } from '../pages/invoices/InvoiceDetail'
 import { RecordPaymentSlideOver } from '../components/invoices/RecordPaymentSlideOver'
 
-const { mockAxiosGet, mockAxiosPost, mockAxiosPatch, mockApiGet, mockApiPost, mockCreateMethod, mockCan } = vi.hoisted(() => ({
+const { mockAxiosGet, mockAxiosPost, mockAxiosPatch, mockApiGet, mockApiPost, mockCan } = vi.hoisted(() => ({
   mockAxiosGet: vi.fn(),
   mockAxiosPost: vi.fn(),
   mockAxiosPatch: vi.fn(),
   mockApiGet: vi.fn(),
   mockApiPost: vi.fn(),
-  mockCreateMethod: vi.fn(),
   mockCan: vi.fn(),
 }))
 
 vi.mock('axios', () => ({ default: { get: mockAxiosGet, post: mockAxiosPost, patch: mockAxiosPatch } }))
 vi.mock('../services/apiClient', () => ({ apiClient: { get: mockApiGet, post: mockApiPost, patch: vi.fn() } }))
-vi.mock('../services/payMongoClient', () => ({ createPaymentMethod: mockCreateMethod }))
 vi.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ can: mockCan }) }))
 vi.mock('../components/layout/AppShell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => React.createElement('div', null, children),
@@ -50,6 +48,7 @@ const summary = (over: Record<string, unknown> = {}) => ({
   fxRateSource: null,
   phpEquivalentTotal: null,
   daysPastDue: null,
+  gateways: [{ key: 'hitpay', displayName: 'HitPay' }],
   ...over,
 })
 
@@ -83,37 +82,50 @@ beforeEach(() => {
 
 // ─── CRVA-77 ─────────────────────────────────────────────────────────────────
 
-describe('Feature: PayMongo Payment Acceptance', () => {
-  it('Scenario: payment page shows all supported methods', async () => {
+describe('Feature: Online Payment Acceptance', () => {
+  it('Scenario: payment page shows the pay button, amount and a note that all methods are on checkout', async () => {
     mockAxiosGet.mockResolvedValue({ data: summary() })
     renderPay()
 
-    await screen.findByText('Pay now')
-    for (const label of ['GCash', 'Maya', 'Credit/Debit Card', 'Bank Transfer']) {
-      expect(screen.getByRole('tab', { name: label })).toBeInTheDocument()
-    }
+    expect(await screen.findByText('Pay now')).toBeInTheDocument()
     expect(screen.getByText('Juan Dela Cruz', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText(/GCash, Maya, card, bank transfer/i)).toBeInTheDocument()
+    // One connected gateway → no gateway picker.
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
 
-  it('Scenario: client pays via GCash — redirected to the GCash authorization page', async () => {
+  it('Scenario: client pays — redirected to the gateway hosted checkout (no card fields on our page)', async () => {
     mockAxiosGet.mockResolvedValue({ data: summary() })
-    mockAxiosPost
-      .mockResolvedValueOnce({ data: { clientKey: 'ck', intentId: 'pi_1' } })
-      .mockResolvedValueOnce({ data: { status: 'awaiting_next_action', nextAction: 'https://gcash.test/auth' } })
-    mockCreateMethod.mockResolvedValue('pm_1')
+    mockAxiosPost.mockResolvedValue({ data: { checkoutUrl: 'https://securecheckout.hit-pay.com/pay/abc' } })
     const original = window.location
-    Object.defineProperty(window, 'location', { value: { ...original, href: '', origin: 'http://localhost' }, writable: true })
+    Object.defineProperty(window, 'location', { value: { ...original, href: '' }, writable: true })
 
     renderPay()
+    expect(screen.queryByPlaceholderText('Card number')).not.toBeInTheDocument()
     fireEvent.click(await screen.findByText('Pay now'))
 
-    await waitFor(() => expect(window.location.href).toBe('https://gcash.test/auth'))
-    expect(mockCreateMethod).toHaveBeenCalledWith('gcash')
-    expect(mockAxiosPost.mock.calls[0][0]).toContain(`/api/pay/${INVOICE_ID}/intent`)
+    await waitFor(() => expect(window.location.href).toBe('https://securecheckout.hit-pay.com/pay/abc'))
+    expect(mockAxiosPost.mock.calls[0][0]).toContain(`/api/pay/${INVOICE_ID}/checkout`)
+    expect(mockAxiosPost.mock.calls[0][1]).toEqual({ provider: 'hitpay' })
     Object.defineProperty(window, 'location', { value: original, writable: true })
   })
 
-  it('Scenario: failed payment shows an error and leaves the invoice payable', async () => {
+  it('Scenario: several connected gateways → payer can choose one', async () => {
+    mockAxiosGet.mockResolvedValue({ data: summary({ gateways: [{ key: 'hitpay', displayName: 'HitPay' }, { key: 'xendit', displayName: 'Xendit' }] }) })
+    mockAxiosPost.mockResolvedValue({ data: { checkoutUrl: 'https://x.test/c' } })
+    const original = window.location
+    Object.defineProperty(window, 'location', { value: { ...original, href: '' }, writable: true })
+
+    renderPay()
+    fireEvent.click(await screen.findByRole('tab', { name: 'Xendit' }))
+    fireEvent.click(screen.getByText('Pay now'))
+
+    await waitFor(() => expect(mockAxiosPost).toHaveBeenCalled())
+    expect(mockAxiosPost.mock.calls[0][1]).toEqual({ provider: 'xendit' })
+    Object.defineProperty(window, 'location', { value: original, writable: true })
+  })
+
+  it('Scenario: failed payment start shows an error and leaves the invoice payable', async () => {
     mockAxiosGet.mockResolvedValue({ data: summary() })
     mockAxiosPost.mockRejectedValue(new Error('declined'))
 
@@ -124,24 +136,23 @@ describe('Feature: PayMongo Payment Acceptance', () => {
     expect(screen.getByText('Pay now')).toBeInTheDocument()
   })
 
-  it('Scenario: a successful return from the provider redirects to the thank-you page', async () => {
-    mockAxiosGet
-      .mockResolvedValueOnce({ data: summary() })
-      .mockResolvedValueOnce({ data: { status: 'succeeded' } })
+  it('Scenario: no gateway connected → manual payment instructions instead of a pay button', async () => {
+    mockAxiosGet.mockResolvedValue({ data: summary({ gateways: [] }) })
+    renderPay()
 
-    renderPay(`/pay/${INVOICE_ID}?payment_intent_id=pi_1`)
-
-    expect(await screen.findByText('Payment received! Thank you.')).toBeInTheDocument()
+    expect(await screen.findByText(/arrange payment manually/i)).toBeInTheDocument()
+    expect(screen.queryByText('Pay now')).not.toBeInTheDocument()
   })
 
-  it('Scenario: a failed return from the provider shows the failure message', async () => {
+  it('Scenario: returning from checkout after paying → confirmed with the API, thank-you page shown', async () => {
     mockAxiosGet
       .mockResolvedValueOnce({ data: summary() })
-      .mockResolvedValueOnce({ data: { status: 'awaiting_payment_method' } })
+      .mockResolvedValueOnce({ data: { status: 'paid' } })
 
-    renderPay(`/pay/${INVOICE_ID}?payment_intent_id=pi_1`)
+    renderPay(`/pay/${INVOICE_ID}?reference=${INVOICE_ID}&status=completed`)
 
-    expect(await screen.findByText('Payment was not completed. Please try again.')).toBeInTheDocument()
+    expect(await screen.findByText('Payment received! Thank you.')).toBeInTheDocument()
+    expect(mockAxiosGet.mock.calls[1][0]).toContain(`/api/pay/${INVOICE_ID}/status`)
   })
 })
 
@@ -260,5 +271,39 @@ describe('Feature: Manual Payment Recording', () => {
 
     expect(await screen.findByText(/cannot exceed the outstanding balance/i)).toBeInTheDocument()
     expect(mockApiPost).not.toHaveBeenCalled()
+  })
+})
+
+// ─── Gateway settings ────────────────────────────────────────────────────────
+
+import { PaymentGatewaysSettingsPage } from '../pages/settings/PaymentGateways'
+
+describe('Feature: Connect your own payment gateway', () => {
+  it('Scenario: owner connects HitPay with their own API key; secrets are never echoed back', async () => {
+    mockApiGet.mockResolvedValue({
+      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: false, enabled: false, sandbox: false, apiKeyLast4: null }],
+    })
+    const put = vi.fn().mockResolvedValue({})
+    ;(await import('../services/apiClient')).apiClient.put = put
+
+    withQuery(<PaymentGatewaysSettingsPage />)
+
+    const key = await screen.findByLabelText('API key')
+    fireEvent.change(key, { target: { value: 'key_live_abc123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save & enable' }))
+
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][0]).toBe('/api/settings/payment-gateways/hitpay')
+    expect(put.mock.calls[0][1]).toMatchObject({ apiKey: 'key_live_abc123', enabled: true })
+  })
+
+  it('Scenario: a connected gateway shows only the last 4 characters of the key', async () => {
+    mockApiGet.mockResolvedValue({
+      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: true, enabled: true, sandbox: false, apiKeyLast4: 'c123' }],
+    })
+    withQuery(<PaymentGatewaysSettingsPage />)
+
+    expect(await screen.findByText(/key ending c123/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
   })
 })

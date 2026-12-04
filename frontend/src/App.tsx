@@ -42,6 +42,7 @@ import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
 import { AuditLogPage } from './pages/settings/AuditLog'
 import { CurrenciesSettingsPage } from './pages/settings/Currencies'
 import { RemindersSettingsPage } from './pages/settings/Reminders'
+import { PaymentGatewaysSettingsPage } from './pages/settings/PaymentGateways'
 import { JoinAcceptPage } from './pages/JoinAcceptPage'
 import { OnboardCancelPage } from './pages/OnboardCancelPage'
 import { OnboardWrongInfoPage } from './pages/OnboardWrongInfoPage'
@@ -181,6 +182,14 @@ export default function App() {
             element={
               <RequireRole action="manage:billing" message="Only owners can manage sub-accounts">
                 <SubAccountsSettingsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/settings/payment-gateways"
+            element={
+              <RequireRole action="manage:billing" message="Only owners can connect payment gateways">
+                <PaymentGatewaysSettingsPage />
               </RequireRole>
             }
           />

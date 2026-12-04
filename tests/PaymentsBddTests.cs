@@ -16,7 +16,7 @@ using Npgsql;
 namespace Coeurva.Api.Tests;
 
 /// <summary>
-/// CRVA-77 PayMongo Payment Acceptance, CRVA-79 Webhook Reconciliation, CRVA-80 Manual Payment Recording.
+/// CRVA-79 Webhook Reconciliation, CRVA-80 Manual Payment Recording.
 /// Scenarios that need a database are skipped unless TEST_DATABASE_URL is set (same as the other *BddTests).
 /// </summary>
 public class PaymentsBddTests
@@ -44,30 +44,6 @@ public class PaymentsBddTests
             int page, int pageSize, Guid? userId = null, string? entityType = null,
             DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
             => Task.FromResult<(IReadOnlyList<AuditLog>, int)>(([], 0));
-    }
-
-    private sealed class FakePayMongo : IPayMongoService
-    {
-        public Func<string> InvoiceIdOnIntent { get; set; } = () => "";
-        public bool FailAttach { get; set; }
-        public long? LastAmount { get; private set; }
-        public Dictionary<string, string>? LastMetadata { get; private set; }
-
-        public Task<PaymentIntentDto> CreatePaymentIntentAsync(long amount, string currency, string description,
-            Dictionary<string, string> metadata, CancellationToken cancellationToken = default)
-        {
-            LastAmount = amount; LastMetadata = metadata;
-            return Task.FromResult(new PaymentIntentDto("pi_1", "pi_1_client", "awaiting_payment_method", amount, currency, null, metadata["invoiceId"]));
-        }
-
-        public Task<AttachedIntentDto> AttachPaymentMethodAsync(string intentId, string methodId, string clientKey, string returnUrl,
-            CancellationToken cancellationToken = default) =>
-            FailAttach
-                ? throw new PayMongoException("declined", 402)
-                : Task.FromResult(new AttachedIntentDto(intentId, "awaiting_next_action", "https://gcash.test/redirect"));
-
-        public Task<PaymentIntentDto> RetrievePaymentIntentAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PaymentIntentDto(id, "ck", "awaiting_payment_method", 0, "PHP", null, InvoiceIdOnIntent()));
     }
 
     private static DapperContext Dapper() =>
@@ -186,10 +162,10 @@ public class PaymentsBddTests
             Assert.Equal("paid", await conn.ExecuteScalarAsync<string>("SELECT status FROM invoices WHERE id = @i", new { i = invoiceId }));
 
             var payment = await conn.QuerySingleAsync(
-                "SELECT id, amount, payment_type, method, paymongo_payment_id FROM payments WHERE invoice_id = @i", new { i = invoiceId });
+                "SELECT id, amount, payment_type, method, provider_payment_id FROM payments WHERE invoice_id = @i", new { i = invoiceId });
             Assert.Equal(5_000m, (decimal)payment.amount);
             Assert.Equal("online", (string)payment.payment_type);
-            Assert.Equal("pay_abc", (string)payment.paymongo_payment_id);
+            Assert.Equal("pay_abc", (string)payment.provider_payment_id);
 
             var lines = (await conn.QueryAsync<(string Code, long Dr, long Cr)>(
                 """
@@ -322,86 +298,5 @@ public class PaymentsBddTests
         var result = await Payments(Guid.NewGuid(), Guid.NewGuid()).RecordOffline(
             Guid.NewGuid(), new RecordOfflinePaymentRequest(100m, "bitcoin", DateTimeOffset.UtcNow));
         Assert.IsType<BadRequestObjectResult>(result);
-    }
-
-    // ═════════════════════════════════════════════════════════════════════════
-    // CRVA-77 — PayMongo payment acceptance (backend contract)
-    // ═════════════════════════════════════════════════════════════════════════
-
-    [SkippableFact] // Intent stamps invoice/tenant metadata, charges the outstanding balance in centavos, returns {clientKey,intentId}
-    public async Task Pay_CreateIntent_UsesCentavosAndMetadata()
-    {
-        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
-        await using var conn = new NpgsqlConnection(ConnectionString);
-        await conn.OpenAsync();
-        var (tenantId, invoiceId) = await SeedAsync(conn, 5_000m);
-        try
-        {
-            var fake = new FakePayMongo();
-            var controller = new PayController(Dapper(), fake, NullLogger<PayController>.Instance);
-
-            var result = await controller.CreateIntent(invoiceId, CancellationToken.None);
-
-            Assert.IsType<OkObjectResult>(result);
-            Assert.Equal(500_000L, fake.LastAmount);
-            Assert.Equal(invoiceId.ToString(), fake.LastMetadata!["invoiceId"]);
-            Assert.Equal(tenantId.ToString(), fake.LastMetadata["tenantId"]);
-        }
-        finally { await CleanupAsync(conn, tenantId); }
-    }
-
-    [SkippableFact] // Scenario: Failed payment — invoice status is unchanged
-    public async Task Pay_FailedAttach_ReturnsError_AndInvoiceUnchanged()
-    {
-        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
-        await using var conn = new NpgsqlConnection(ConnectionString);
-        await conn.OpenAsync();
-        var (tenantId, invoiceId) = await SeedAsync(conn, 5_000m);
-        try
-        {
-            var fake = new FakePayMongo { FailAttach = true, InvoiceIdOnIntent = () => invoiceId.ToString() };
-            var controller = new PayController(Dapper(), fake, NullLogger<PayController>.Instance);
-
-            var result = await controller.Attach(invoiceId, new PayController.AttachRequest("pi_1", "pm_1", "ck", "https://x"), CancellationToken.None);
-
-            Assert.Equal(502, ((ObjectResult)result).StatusCode);
-            Assert.Equal("sent", await conn.ExecuteScalarAsync<string>("SELECT status FROM invoices WHERE id = @i", new { i = invoiceId }));
-        }
-        finally { await CleanupAsync(conn, tenantId); }
-    }
-
-    [SkippableFact] // An intent created for a different invoice can't be attached through this one
-    public async Task Pay_Attach_RejectsIntentFromAnotherInvoice()
-    {
-        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
-        await using var conn = new NpgsqlConnection(ConnectionString);
-        await conn.OpenAsync();
-        var (tenantId, invoiceId) = await SeedAsync(conn, 5_000m);
-        try
-        {
-            var fake = new FakePayMongo { InvoiceIdOnIntent = () => Guid.NewGuid().ToString() };
-            var controller = new PayController(Dapper(), fake, NullLogger<PayController>.Instance);
-
-            var result = await controller.Attach(invoiceId, new PayController.AttachRequest("pi_1", "pm_1", "ck", "https://x"), CancellationToken.None);
-            Assert.IsType<BadRequestObjectResult>(result);
-        }
-        finally { await CleanupAsync(conn, tenantId); }
-    }
-
-    [SkippableFact] // Scenario: Payment page shows all supported methods (API advertises them)
-    public async Task Pay_Summary_ListsAllSupportedMethods()
-    {
-        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
-        await using var conn = new NpgsqlConnection(ConnectionString);
-        await conn.OpenAsync();
-        var (tenantId, invoiceId) = await SeedAsync(conn, 5_000m);
-        try
-        {
-            var controller = new PayController(Dapper(), new FakePayMongo(), NullLogger<PayController>.Instance);
-            var ok = Assert.IsType<OkObjectResult>(await controller.GetSummary(invoiceId, CancellationToken.None));
-            var methods = (string[])ok.Value!.GetType().GetProperty("supportedMethods")!.GetValue(ok.Value)!;
-            Assert.Equal(["gcash", "maya", "card", "bank_transfer"], methods);
-        }
-        finally { await CleanupAsync(conn, tenantId); }
     }
 }
