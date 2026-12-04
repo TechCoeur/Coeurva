@@ -98,7 +98,7 @@ test.describe('Admin — unauthenticated redirects', () => {
     '/admin/infrastructure',
     '/admin/errors',
     '/admin/activity',
-    '/admin/users',
+    '/admin/portal-users',
   ]
 
   for (const route of adminRoutes) {
@@ -273,12 +273,11 @@ test.describe('Admin portal — authenticated', () => {
       await expect(page.locator('.admin-search-input')).toBeVisible()
     })
 
-    test('auto-loads and shows the tenant table on mount, before any typing', async ({ page }) => {
-      // The component eagerly fetches all tenants on mount rather than waiting
-      // for input, so the table area is visible immediately (empty-state text
-      // once the mocked, empty catch-all response resolves).
-      await expect(page.locator('.admin-table-wrap')).toBeVisible()
-      await expect(page.locator('.admin-table-empty')).toContainText(/no tenants on the platform yet/i)
+    test('does not fetch or show the tenant table before any typing', async ({ page }) => {
+      // The search is search-first: with no query and no plan filter the
+      // component skips the fetch and renders no table at all.
+      await expect(page.locator('.admin-search-input')).toBeVisible()
+      await expect(page.locator('.admin-table-wrap')).toHaveCount(0)
     })
 
     test('shows skeleton rows while fetching', async ({ page }) => {
@@ -347,7 +346,7 @@ test.describe('Admin portal — authenticated', () => {
       )
       await page.locator('.admin-search-clear').click()
       await expect(page.locator('.admin-search-input')).toHaveValue('')
-      await expect(page.locator('.admin-table-empty')).toContainText(/no tenants on the platform yet/i)
+      await expect(page.locator('.admin-table-wrap')).toHaveCount(0)
     })
 
     test('table header columns are correct', async ({ page }) => {
@@ -431,26 +430,51 @@ test.describe('Admin portal — authenticated', () => {
   // ── Stub / placeholder routes ─────────────────────────────────────────────
 
   test.describe('Stub routes — no crash', () => {
-    const stubs = [
-      '/admin/infrastructure',
-      '/admin/errors',
-      '/admin/activity',
-      '/admin/users',
+    const NOW = '2026-01-01T00:00:00Z'
+    const HEALTH_MOCK = {
+      checkedAt: NOW,
+      overallStatus: 'operational',
+      services: [
+        { name: 'API', status: 'healthy', checkedAt: NOW, metrics: [{ key: 'Latency', value: '12ms', status: 'healthy' }] },
+      ],
+      heartbeat: {
+        apiLatencyP50Ms: 12, apiLatencyP95Ms: 40, apiErrorRate1H: 0, apiRequestsPerMin: 5,
+        jobsRunning: 0, jobsPending: 0, jobsFailed24H: 0, jobsCompleted24H: 10,
+        activeSessions: 3, activeTenants: 2,
+      },
+      deployment: {
+        version: '1.0.0', commitHash: 'abc1234', branch: 'main', deployedAt: NOW,
+        deployedBy: null, uptime30DPct: 99.9, errorRate1H: 0,
+      },
+      incidents: [],
+    }
+    const PORTAL_USERS_MOCK = [
+      {
+        id: 'agent-1', fullName: 'Test Agent', email: 'agent@techcoeur.com',
+        portalRole: 'support_agent', isActive: true, lastLoginAt: null, createdAt: NOW,
+        createdByName: null, suspensionReason: null, suspendedAt: null,
+      },
     ]
 
-    for (const route of stubs) {
+    // Each stub route renders a different page, so each gets a response of
+    // the shape that page expects.
+    const stubs: { route: string; mock: unknown }[] = [
+      { route: '/admin/infrastructure', mock: HEALTH_MOCK },
+      { route: '/admin/errors', mock: DASHBOARD_MOCK },
+      { route: '/admin/activity', mock: DASHBOARD_MOCK },
+      { route: '/admin/portal-users', mock: PORTAL_USERS_MOCK },
+    ]
+
+    for (const { route, mock } of stubs) {
       test(`${route} loads inside admin shell without JS error`, async ({ page }) => {
-        // All 4 of these stub routes render AdminDashboardPage, which needs a
-        // properly-shaped response (see the Dashboard describe above).
-        await page.route(ADMIN_API, r =>
-          r.fulfill({ status: 200, json: DASHBOARD_MOCK })
-        )
+        await page.route(ADMIN_API, r => r.fulfill({ status: 200, json: mock }))
         const errors: string[] = []
         page.on('pageerror', err => errors.push(err.message))
         await page.goto(route)
         await page.waitForLoadState('domcontentloaded')
         // Should still be inside the admin shell (sidebar visible)
         await expect(page.locator('.admin-sidebar')).toBeVisible()
+        await page.waitForLoadState('networkidle')
         expect(errors.filter(e => !e.includes('Failed to fetch'))).toHaveLength(0)
       })
     }
