@@ -5,6 +5,7 @@ public class Invoice : SoftDeletableEntity
     public string InvoiceNumber { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public decimal OutstandingBalance { get; set; }
+    public decimal AmountPaid { get; set; }
     public string Status { get; set; } = "draft";
     public string Currency { get; set; } = "PHP";
     public DateTimeOffset IssuedDate { get; set; }

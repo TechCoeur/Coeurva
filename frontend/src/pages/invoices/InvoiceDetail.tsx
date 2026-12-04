@@ -4,6 +4,20 @@ import { useQuery } from '@tanstack/react-query'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
 import { downloadInvoicePdf } from '../../services/invoicePdf'
+import { usePermissions } from '../../hooks/usePermissions'
+import { RecordPaymentSlideOver } from '../../components/invoices/RecordPaymentSlideOver'
+import { PAYABLE_STATUSES, copyPaymentLink, paymentLinkFor, sharePaymentLink } from '../../utils/paymentLink'
+
+interface PaymentHistoryItem {
+  id: string
+  paidAt: string
+  paymentType: 'online' | 'offline'
+  method: string | null
+  amount: number
+  referenceNumber: string | null
+  recordedByName: string | null
+  runningBalance: number
+}
 
 interface InvoiceDetailResponse {
   id: string
@@ -27,12 +41,17 @@ interface InvoiceDetailResponse {
   fxRateSource?: string | null
   fxRateLive?: number | null
   phpEquivalentTotal?: number | null
+  amountPaid?: number
+  outstandingBalance?: number
 }
 
 export function InvoiceDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [downloading, setDownloading] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [recordOpen, setRecordOpen] = useState(false)
+  const { can } = usePermissions()
 
   const { data: invoice, isLoading } = useQuery({
     queryKey: ['invoice', id],
@@ -42,6 +61,31 @@ export function InvoiceDetail() {
     },
     enabled: !!id,
   })
+
+  const { data: payments } = useQuery({
+    queryKey: ['invoice-payments', id],
+    queryFn: async () => {
+      const res = await apiClient.get<PaymentHistoryItem[]>(`/invoices/${id}/payments`)
+      return res.data
+    },
+    enabled: !!id,
+  })
+
+  const flashCopied = () => {
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const handleCopy = async () => {
+    if (!invoice) return
+    await copyPaymentLink(invoice.id)
+    flashCopied()
+  }
+
+  const handleShare = async () => {
+    if (!invoice) return
+    if ((await sharePaymentLink(invoice.id, `Invoice ${invoice.invoiceNumber}`)) === 'copied') flashCopied()
+  }
 
   const handleDownload = async () => {
     if (!invoice) return
@@ -111,6 +155,29 @@ export function InvoiceDetail() {
         </div>
       </div>
 
+      {(PAYABLE_STATUSES as readonly string[]).includes(invoice.status) && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>Payment link</div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <code style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{paymentLinkFor(invoice.id)}</code>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopy}>
+              {copied ? 'Copied!' : 'Copy Link'}
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleShare}>Share</button>
+            {can('record:payment') && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setRecordOpen(true)}>
+                Record payment
+              </button>
+            )}
+          </div>
+          {invoice.outstandingBalance != null && invoice.amountPaid != null && invoice.amountPaid > 0 && (
+            <div style={{ marginTop: 8, fontSize: 13 }}>
+              Outstanding balance: <strong>{invoice.currency} {invoice.outstandingBalance.toFixed(2)}</strong>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="table-scroll">
           <table className="data-table">
@@ -135,6 +202,49 @@ export function InvoiceDetail() {
           </table>
         </div>
       </div>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden', marginTop: 16 }}>
+        <div style={{ padding: '12px 16px', fontWeight: 600 }}>Payment history</div>
+        <div className="table-scroll">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Method</th>
+                <th className="col-right">Amount</th>
+                <th>Reference</th>
+                <th>Recorded by</th>
+                <th className="col-right">Running balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(payments ?? []).length === 0 && (
+                <tr><td colSpan={6}>No payments recorded yet.</td></tr>
+              )}
+              {(payments ?? []).map((p) => (
+                <tr key={p.id}>
+                  <td>{new Date(p.paidAt).toLocaleDateString()}</td>
+                  <td>{(p.method ?? p.paymentType).replace('_', ' ')} ({p.paymentType})</td>
+                  <td className="col-right">{invoice.currency} {p.amount.toFixed(2)}</td>
+                  <td>{p.referenceNumber ?? '—'}</td>
+                  <td>{p.paymentType === 'online' ? 'PayMongo' : (p.recordedByName ?? '—')}</td>
+                  <td className="col-right">{invoice.currency} {p.runningBalance.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {recordOpen && (
+        <RecordPaymentSlideOver
+          invoiceId={invoice.id}
+          invoiceNumber={invoice.invoiceNumber}
+          currency={invoice.currency}
+          outstandingBalance={invoice.outstandingBalance ?? invoice.amount}
+          onClose={() => setRecordOpen(false)}
+        />
+      )}
 
       <div style={{ marginTop: 16 }}>
         <Link to="/invoices" className="btn btn-ghost btn-sm">← Back to invoices</Link>

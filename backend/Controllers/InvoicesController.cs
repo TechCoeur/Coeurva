@@ -467,5 +467,7 @@ public class InvoicesController(
         invoice.FxRateUsed,
         invoice.FxRateSource,
         invoice.PhpEquivalentTotal,
-        invoice.FxRateLive);
+        invoice.FxRateLive,
+        invoice.AmountPaid,
+        invoice.OutstandingBalance);
 }

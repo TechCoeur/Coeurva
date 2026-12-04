@@ -57,7 +57,9 @@ public record InvoiceResponse(
     decimal? FxRateUsed,
     string? FxRateSource,
     long? PhpEquivalentTotal,
-    decimal? FxRateLive = null);
+    decimal? FxRateLive = null,
+    decimal AmountPaid = 0m,
+    decimal OutstandingBalance = 0m);
 
 public record PublicInvoiceResponse(
     Guid Id,

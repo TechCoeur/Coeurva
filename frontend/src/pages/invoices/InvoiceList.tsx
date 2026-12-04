@@ -8,6 +8,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { usePermissions } from '../../hooks/usePermissions'
 import { SetRecurringModal } from '../../components/invoices/SetRecurringModal'
 import { downloadInvoicePdf } from '../../services/invoicePdf'
+import { PAYABLE_STATUSES, copyPaymentLink } from '../../utils/paymentLink'
 
 export interface InvoiceListItem {
   id: string
@@ -48,6 +49,13 @@ export function InvoiceList() {
   const queryClient = useQueryClient()
   const [recurringTarget, setRecurringTarget] = useState<InvoiceListItem | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const handleCopyLink = async (inv: InvoiceListItem) => {
+    await copyPaymentLink(inv.id)
+    setCopiedId(inv.id)
+    setTimeout(() => setCopiedId(current => (current === inv.id ? null : current)), 2000)
+  }
 
   const handleDownload = async (inv: InvoiceListItem) => {
     setDownloadingId(inv.id)
@@ -167,6 +175,22 @@ export function InvoiceList() {
                           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
                         </svg>
                       </button>
+                      {(PAYABLE_STATUSES as readonly string[]).includes(inv.status) && (
+                        <button
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleCopyLink(inv)}
+                          title="Copy payment link"
+                          aria-label={`Copy payment link for ${inv.invoiceNumber}`}
+                        >
+                          {copiedId === inv.id ? (
+                            'Copied!'
+                          ) : (
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <rect x="8" y="2" width="8" height="4" rx="1" /><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                            </svg>
+                          )}
+                        </button>
+                      )}
                       {can('create:invoice') && (
                         <>
                           <button className="btn btn-ghost btn-sm" onClick={() => setRecurringTarget(inv)}>

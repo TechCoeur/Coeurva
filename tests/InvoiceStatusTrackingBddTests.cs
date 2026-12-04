@@ -85,6 +85,8 @@ public class InvoiceStatusTrackingBddTests
             """,
             new { TenantId = tenantId, Slug = $"status-test-{tenantId:N}" });
 
+        await new ChartOfAccountsSeeder(BuildDapperContext()).SeedAsync(tenantId);
+
         var tenantContext = new StubTenantContext(tenantId, "Acme Corp");
         var repository = new InvoiceRepository(
             BuildDapperContext(),
@@ -119,6 +121,10 @@ public class InvoiceStatusTrackingBddTests
     {
         await conn.ExecuteAsync(
             """
+            DELETE FROM journal_entry_lines WHERE tenant_id = @TenantId;
+            DELETE FROM journal_entries     WHERE tenant_id = @TenantId;
+            DELETE FROM payments            WHERE tenant_id = @TenantId;
+            DELETE FROM chart_of_accounts   WHERE tenant_id = @TenantId;
             DELETE FROM invoice_status_history WHERE invoice_id IN (SELECT id FROM invoices WHERE tenant_id = @TenantId);
             DELETE FROM invoice_line_items WHERE tenant_id = @TenantId;
             DELETE FROM invoices           WHERE tenant_id = @TenantId;
@@ -148,7 +154,7 @@ public class InvoiceStatusTrackingBddTests
 
     private static PayMongoWebhookController BuildWebhookController(string? body = null, string? signatureHeader = null)
     {
-        var controller = new PayMongoWebhookController(BuildWebhookConfiguration(), BuildDapperContext(), NullLogger<PayMongoWebhookController>.Instance);
+        var controller = new PayMongoWebhookController(BuildWebhookConfiguration(), BuildDapperContext(), new PaymentRecorder(new AutoJournalService(new LedgerService(BuildDapperContext()))), NullLogger<PayMongoWebhookController>.Instance);
 
         var httpContext = new DefaultHttpContext();
         if (body is not null)

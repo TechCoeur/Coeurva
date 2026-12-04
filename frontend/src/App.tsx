@@ -22,7 +22,8 @@ import { NewInvoice } from './pages/invoices/NewInvoice'
 import { RecurringSchedules } from './pages/invoices/RecurringSchedules'
 import { ClientList } from './pages/clients/ClientList'
 import { ClientDetail } from './pages/clients/ClientDetail'
-import { PayInvoicePage } from './pages/PayInvoicePage'
+import { PayInvoice } from './pages/pay/PayInvoice'
+import { PaymentSuccess } from './pages/pay/PaymentSuccess'
 import { PaymentsPage } from './pages/PaymentsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
@@ -105,7 +106,9 @@ export default function App() {
         <Route path="/join" element={<ToastProvider><JoinAcceptPage /></ToastProvider>} />
         <Route path="/onboard/cancel" element={<OnboardCancelPage />} />
         <Route path="/onboard/wrong-info" element={<OnboardWrongInfoPage />} />
-        <Route path="/pay/:id" element={<PayInvoicePage />} />
+        <Route path="/pay/:invoiceId" element={<PayInvoice />} />
+        <Route path="/pay/:invoiceId/success" element={<PaymentSuccess />} />
+        <Route path="/404" element={<div className="pay-invoice-page"><div className="card" style={{ maxWidth: 480, margin: '40px auto' }}>Page not found.</div></div>} />
 
         <Route element={<AuthenticatedLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />

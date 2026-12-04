@@ -21,10 +21,9 @@ namespace Coeurva.Api.Controllers;
 public class PayMongoWebhookController(
     IConfiguration configuration,
     DapperContext dapperContext,
+    IPaymentRecorder paymentRecorder,
     ILogger<PayMongoWebhookController> logger) : ControllerBase
 {
-    private static readonly string[] PayableStatuses = ["sent", "viewed", "overdue"];
-
     [HttpPost]
     public async Task<IActionResult> Receive(CancellationToken cancellationToken)
     {
@@ -59,48 +58,52 @@ public class PayMongoWebhookController(
         if (eventType != "payment.paid")
             return Ok();
 
-        var paymentAttributes = eventAttributes.GetProperty("data").GetProperty("attributes");
+        var paymentData = eventAttributes.GetProperty("data");
+        var paymentAttributes = paymentData.GetProperty("attributes");
 
-        if (!paymentAttributes.TryGetProperty("metadata", out var metadata) ||
-            !metadata.TryGetProperty("invoice_id", out var invoiceIdProp) ||
-            !Guid.TryParse(invoiceIdProp.GetString(), out var invoiceId))
+        // Accept both "invoiceId" (checkout metadata we set) and legacy "invoice_id".
+        string? invoiceIdRaw = null;
+        if (paymentAttributes.TryGetProperty("metadata", out var metadata))
         {
-            logger.LogWarning("PayMongo payment.paid event is missing invoice_id metadata; nothing to update.");
+            if (metadata.TryGetProperty("invoiceId", out var camel)) invoiceIdRaw = camel.GetString();
+            else if (metadata.TryGetProperty("invoice_id", out var snake)) invoiceIdRaw = snake.GetString();
+        }
+
+        if (!Guid.TryParse(invoiceIdRaw, out var invoiceId))
+        {
+            logger.LogWarning("PayMongo payment.paid event is missing invoiceId metadata; nothing to update.");
             return Ok();
         }
+
+        var paymongoPaymentId = paymentData.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
+        // PayMongo amounts are centavos.
+        var amount = paymentAttributes.TryGetProperty("amount", out var amountProp) ? amountProp.GetInt64() / 100m : 0m;
+        var method = paymentAttributes.TryGetProperty("source", out var source) && source.TryGetProperty("type", out var type)
+            ? type.GetString() ?? "online"
+            : "online";
 
         using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
         await conn.OpenAsync(cancellationToken);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken);
 
-        // Lock the row for the duration of the transaction so a concurrent retry
-        // of the same webhook can't race this one into a double status-history insert.
-        var oldStatus = await conn.ExecuteScalarAsync<string?>(
-            new CommandDefinition(
-                "SELECT status FROM invoices WHERE id = @Id FOR UPDATE",
-                new { Id = invoiceId }, tx, cancellationToken: cancellationToken));
+        var result = await paymentRecorder.RecordAsync(
+            tx,
+            new RecordPaymentCommand(
+                invoiceId, amount, "online", method, DateTimeOffset.UtcNow,
+                ReferenceNumber: paymongoPaymentId, PayMongoPaymentId: paymongoPaymentId),
+            cancellationToken);
 
-        if (oldStatus is null || !PayableStatuses.Contains(oldStatus))
+        if (result.Outcome != RecordPaymentOutcome.Recorded)
         {
-            // Invoice missing, already paid, or still a draft — treat as a no-op
-            // so PayMongo's automatic retries stay idempotent.
-            await tx.CommitAsync(cancellationToken);
+            // Duplicate delivery, missing/already-paid/draft invoice, or an amount that no longer fits:
+            // acknowledge with 200 so PayMongo's automatic retries stop, and leave the books untouched.
+            logger.LogInformation(
+                "PayMongo webhook for invoice {InvoiceId} not applied: {Outcome} {Error}", invoiceId, result.Outcome, result.Error);
+            await tx.RollbackAsync(cancellationToken);
             return Ok();
         }
 
-        await conn.ExecuteAsync(
-            new CommandDefinition(
-                """
-                UPDATE invoices
-                SET status = 'paid', paid_at = NOW(), outstanding_balance = 0, updated_at = NOW()
-                WHERE id = @Id
-                """,
-                new { Id = invoiceId }, tx, cancellationToken: cancellationToken));
-
-        await InvoiceStatusHistoryRecorder.RecordAsync(conn, tx, invoiceId, oldStatus, "paid", null, cancellationToken);
-
         await tx.CommitAsync(cancellationToken);
-
         return Ok();
     }
 
