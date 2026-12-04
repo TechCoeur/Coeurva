@@ -10,6 +10,11 @@ interface GatewayStatus {
   enabled: boolean
   sandbox: boolean
   apiKeyLast4: string | null
+  apiKeyLabel: string
+  secretLabel: string | null
+  supportsSandboxToggle: boolean
+  webhookSetupNote: string | null
+  webhookUrl: string | null
 }
 
 const QUERY_KEY = ['payment-gateways'] as const
@@ -66,6 +71,13 @@ function GatewayCard({ gateway }: { gateway: GatewayStatus }) {
         )}
       </div>
 
+      {gateway.webhookSetupNote && gateway.webhookUrl && (
+        <div style={{ marginTop: 12, fontSize: 12 }}>
+          <div style={{ color: 'var(--muted)' }}>{gateway.webhookSetupNote}</div>
+          <code style={{ display: 'block', marginTop: 4, overflowWrap: 'anywhere' }}>{gateway.webhookUrl}</code>
+        </div>
+      )}
+
       {editing && (
         <form
           style={{ display: 'grid', gap: 12, marginTop: 16, maxWidth: 420 }}
@@ -78,17 +90,21 @@ function GatewayCard({ gateway }: { gateway: GatewayStatus }) {
             Use your own {gateway.displayName} account. Payments go straight to you; credentials are stored encrypted and are never shown again.
           </p>
           <label>
-            <div className="form-label">API key</div>
+            <div className="form-label">{gateway.apiKeyLabel}</div>
             <input className="input" type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)} required />
           </label>
-          <label>
-            <div className="form-label">Webhook salt (optional)</div>
-            <input className="input" type="password" autoComplete="off" value={salt} onChange={e => setSalt(e.target.value)} />
-          </label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} />
-            Sandbox / test mode
-          </label>
+          {gateway.secretLabel && (
+            <label>
+              <div className="form-label">{gateway.secretLabel}</div>
+              <input className="input" type="password" autoComplete="off" value={salt} onChange={e => setSalt(e.target.value)} />
+            </label>
+          )}
+          {gateway.supportsSandboxToggle && (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="checkbox" checked={sandbox} onChange={e => setSandbox(e.target.checked)} />
+              Sandbox / test mode
+            </label>
+          )}
           {error && <div role="alert" className="form-error">{error}</div>}
           <div style={{ display: 'flex', gap: 8 }}>
             <button type="submit" className="btn btn-primary btn-sm" disabled={save.isPending || !apiKey.trim()}>

@@ -281,7 +281,7 @@ import { PaymentGatewaysSettingsPage } from '../pages/settings/PaymentGateways'
 describe('Feature: Connect your own payment gateway', () => {
   it('Scenario: owner connects HitPay with their own API key; secrets are never echoed back', async () => {
     mockApiGet.mockResolvedValue({
-      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: false, enabled: false, sandbox: false, apiKeyLast4: null }],
+      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: false, enabled: false, sandbox: false, apiKeyLast4: null, apiKeyLabel: 'API key', secretLabel: 'Webhook salt (optional)', supportsSandboxToggle: true, webhookSetupNote: null, webhookUrl: null }],
     })
     const put = vi.fn().mockResolvedValue({})
     ;(await import('../services/apiClient')).apiClient.put = put
@@ -299,11 +299,49 @@ describe('Feature: Connect your own payment gateway', () => {
 
   it('Scenario: a connected gateway shows only the last 4 characters of the key', async () => {
     mockApiGet.mockResolvedValue({
-      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: true, enabled: true, sandbox: false, apiKeyLast4: 'c123' }],
+      data: [{ provider: 'hitpay', displayName: 'HitPay', connected: true, enabled: true, sandbox: false, apiKeyLast4: 'c123', apiKeyLabel: 'API key', secretLabel: null, supportsSandboxToggle: true, webhookSetupNote: null, webhookUrl: null }],
     })
     withQuery(<PaymentGatewaysSettingsPage />)
 
     expect(await screen.findByText(/key ending c123/)).toBeInTheDocument()
     expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
+  })
+})
+
+describe('Feature: Xendit gateway setup', () => {
+  it('Scenario: Xendit shows its own labels, no sandbox toggle, and the webhook URL to register', async () => {
+    mockApiGet.mockResolvedValue({
+      data: [{
+        provider: 'xendit', displayName: 'Xendit', connected: false, enabled: false, sandbox: false, apiKeyLast4: null,
+        apiKeyLabel: 'Secret API key', secretLabel: 'Webhook verification token (optional)', supportsSandboxToggle: false,
+        webhookSetupNote: 'Set the Payment Session webhook URL to the address below.',
+        webhookUrl: 'https://api.coeurva.ph/api/webhooks/xendit/tenant-1',
+      }],
+    })
+    withQuery(<PaymentGatewaysSettingsPage />)
+
+    expect(await screen.findByLabelText('Secret API key')).toBeInTheDocument()
+    expect(screen.getByLabelText('Webhook verification token (optional)')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Sandbox/)).not.toBeInTheDocument()
+    expect(screen.getByText('https://api.coeurva.ph/api/webhooks/xendit/tenant-1')).toBeInTheDocument()
+  })
+})
+
+describe('Feature: Return from hosted checkout', () => {
+  it('Scenario: payer cancels on the gateway page → failure message, no polling', async () => {
+    mockAxiosGet.mockResolvedValue({ data: summary() })
+    renderPay(`/pay/${INVOICE_ID}?payment=cancelled`)
+
+    expect(await screen.findByText('Payment was not completed. Please try again.')).toBeInTheDocument()
+    expect(mockAxiosGet.mock.calls.some(c => String(c[0]).endsWith('/status'))).toBe(false)
+  })
+
+  it('Scenario: payer returns after paying (Xendit-style return URL) → confirmed and thanked', async () => {
+    mockAxiosGet
+      .mockResolvedValueOnce({ data: summary() })
+      .mockResolvedValueOnce({ data: { status: 'paid' } })
+    renderPay(`/pay/${INVOICE_ID}?payment=returned`)
+
+    expect(await screen.findByText('Payment received! Thank you.')).toBeInTheDocument()
   })
 })

@@ -14,7 +14,8 @@ public class PaymentGatewaysController(
     IPaymentProviderRegistry registry,
     IGatewayCredentialStore store,
     IAuditService auditService,
-    ITenantContext tenantContext) : ControllerBase
+    ITenantContext tenantContext,
+    IConfiguration configuration) : ControllerBase
 {
     public sealed record SaveGatewayRequest(string ApiKey, string? Salt, bool Sandbox, bool Enabled = true);
 
@@ -35,6 +36,14 @@ public class PaymentGatewaysController(
                 enabled = c?.IsEnabled ?? false,
                 sandbox = c?.Sandbox ?? false,
                 apiKeyLast4 = c?.ApiKeyLast4,
+                apiKeyLabel = p.UiHints.ApiKeyLabel,
+                secretLabel = p.UiHints.SecretLabel,
+                supportsSandboxToggle = p.UiHints.SupportsSandboxToggle,
+                // Only gateways that can't take a per-request webhook need the business to register this URL.
+                webhookSetupNote = p.UiHints.WebhookSetupNote,
+                webhookUrl = p.UiHints.WebhookSetupNote is null
+                    ? null
+                    : $"{(configuration["API_PUBLIC_URL"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/')}/api/webhooks/{p.Key}/{tenantId}",
             };
         }));
     }

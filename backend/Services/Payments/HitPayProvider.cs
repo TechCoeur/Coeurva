@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Web;
 
 namespace Coeurva.Api.Services.Payments;
 
@@ -22,6 +21,7 @@ public sealed class HitPayProvider(HttpClient http) : IPaymentProvider
     public string Key => "hitpay";
     public string DisplayName => "HitPay";
     public bool SupportsCurrency(string currency) => string.Equals(currency, "PHP", StringComparison.OrdinalIgnoreCase);
+    public GatewayUiHints UiHints { get; } = new("API key", "Webhook salt (optional)", SupportsSandboxToggle: true, WebhookSetupNote: null);
 
     private static string Base(GatewayCredentials c) => c.Sandbox ? SandboxBase : ProductionBase;
 
@@ -125,39 +125,6 @@ public sealed class HitPayProvider(HttpClient http) : IPaymentProvider
             : WebhookSignature.Invalid;
     }
 
-    public IReadOnlyList<string> ExtractReferences(string rawBody, string? contentType)
-    {
-        var found = new List<string>();
-        string[] keys = ["payment_request_id", "reference_number", "id"];
-
-        if (contentType?.Contains("json", StringComparison.OrdinalIgnoreCase) == true || rawBody.TrimStart().StartsWith('{'))
-        {
-            try
-            {
-                using var doc = JsonDocument.Parse(rawBody);
-                Collect(doc.RootElement, keys, found, depth: 0);
-            }
-            catch (JsonException) { /* not JSON — fall through to form parsing */ }
-        }
-
-        if (found.Count == 0)
-        {
-            var form = HttpUtility.ParseQueryString(rawBody);
-            foreach (var k in keys)
-                if (form[k] is { Length: > 0 } v) found.Add(v);
-        }
-        return found.Distinct().ToList();
-    }
-
-    private static void Collect(JsonElement el, string[] keys, List<string> found, int depth)
-    {
-        if (depth > 3 || el.ValueKind != JsonValueKind.Object) return;
-        foreach (var prop in el.EnumerateObject())
-        {
-            if (prop.Value.ValueKind == JsonValueKind.String && keys.Contains(prop.Name) && prop.Value.GetString() is { Length: > 0 } s)
-                found.Add(s);
-            else if (prop.Value.ValueKind == JsonValueKind.Object)
-                Collect(prop.Value, keys, found, depth + 1);
-        }
-    }
+    public IReadOnlyList<string> ExtractReferences(string rawBody, string? contentType) =>
+        WebhookReferenceReader.Read(rawBody, contentType, ["payment_request_id", "reference_number", "id"]);
 }

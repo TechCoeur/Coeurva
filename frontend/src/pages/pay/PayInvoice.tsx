@@ -56,7 +56,15 @@ export function PayInvoice() {
   // Returning from the gateway's hosted checkout: ask the API to confirm with the gateway
   // (it flips the invoice to Paid itself — no waiting on, or trusting, a webhook).
   useEffect(() => {
-    if (!invoiceId || (searchParams.get('status') === null && searchParams.get('reference') === null)) return
+    const returned =
+      searchParams.get('payment') === 'returned' || searchParams.get('status') !== null || searchParams.get('reference') !== null
+    if (!invoiceId) return
+
+    if (searchParams.get('payment') === 'cancelled') {
+      setError(FAILURE_MESSAGE)
+      return
+    }
+    if (!returned) return
     let cancelled = false
 
     ;(async () => {

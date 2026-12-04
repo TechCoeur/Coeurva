@@ -26,6 +26,13 @@ public sealed record ProviderPaymentStatus(
 
 public enum WebhookSignature { Valid, Invalid, NotSigned }
 
+/// <summary>What the settings screen should ask a business for, per gateway.</summary>
+public sealed record GatewayUiHints(
+    string ApiKeyLabel,
+    string? SecretLabel,          // second credential (webhook salt/token), null = not used
+    bool SupportsSandboxToggle,   // false when test vs live is decided by the key itself
+    string? WebhookSetupNote);    // non-null = the business must register our webhook URL in their gateway dashboard
+
 public class PaymentProviderException(string message, int? statusCode = null) : Exception(message)
 {
     public int? StatusCode { get; } = statusCode;
@@ -41,6 +48,7 @@ public interface IPaymentProvider
     string Key { get; }                              // stable id stored in the DB: "hitpay", "xendit", …
     string DisplayName { get; }
     bool SupportsCurrency(string currency);
+    GatewayUiHints UiHints { get; }
 
     /// <summary>Creates a hosted checkout the payer is redirected to. Card details never touch Coeurva.</summary>
     Task<CheckoutResult> CreateCheckoutAsync(GatewayCredentials credentials, CheckoutRequest request, CancellationToken cancellationToken = default);
