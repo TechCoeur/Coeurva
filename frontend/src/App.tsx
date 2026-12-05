@@ -3,6 +3,7 @@ import { AdminAuthProvider } from './contexts/AdminAuthContext'
 import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
+import { AdminForgotPasswordPage } from './pages/admin/AdminForgotPasswordPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { HealthPage } from './pages/admin/HealthPage'
 import { TenantsPage } from './pages/admin/TenantsPage'
@@ -92,6 +93,15 @@ export default function App() {
           element={
             <AdminAuthProvider>
               <AdminLoginPage />
+            </AdminAuthProvider>
+          }
+        />
+
+        <Route
+          path="/admin/forgot-password"
+          element={
+            <AdminAuthProvider>
+              <AdminForgotPasswordPage />
             </AdminAuthProvider>
           }
         />

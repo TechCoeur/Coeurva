@@ -98,7 +98,7 @@ export function AdminLoginPage() {
           </button>
 
           <div className="auth-footer-link">
-            <Link to="/forgot-password?portal=admin">Forgot password?</Link>
+            <Link to="/admin/forgot-password">Forgot password?</Link>
           </div>
         </form>
       </div>
