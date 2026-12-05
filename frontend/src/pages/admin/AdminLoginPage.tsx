@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import techcoeurMark from '../../assets/TechCoeur.png'
 
@@ -96,6 +96,10 @@ export function AdminLoginPage() {
           <button type="submit" disabled={loading} className="admin-submit">
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
+
+          <div className="auth-footer-link">
+            <Link to="/forgot-password?portal=admin">Forgot password?</Link>
+          </div>
         </form>
       </div>
 

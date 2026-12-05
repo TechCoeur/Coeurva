@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AuthBrand, AuthMobileHeader } from '../components/auth/AuthBrand'
 import { supabase } from '../lib/supabase'
 
 export function ForgotPasswordPage() {
+  const [params] = useSearchParams()
+  const signInPath = params.get('portal') === 'admin' ? '/admin/login' : '/login'
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
@@ -51,7 +53,7 @@ export function ForgotPasswordPage() {
                 The link expires in 30 minutes.
               </div>
               <div className="auth-footer-link" style={{ marginTop: 24 }}>
-                <Link to="/login">Back to sign in</Link>
+                <Link to={signInPath}>Back to sign in</Link>
               </div>
             </div>
           ) : (
@@ -82,7 +84,7 @@ export function ForgotPasswordPage() {
               </button>
 
               <div className="auth-footer-link">
-                <Link to="/login">← Back to sign in</Link>
+                <Link to={signInPath}>← Back to sign in</Link>
               </div>
             </form>
           )}

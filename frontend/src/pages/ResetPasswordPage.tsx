@@ -63,8 +63,16 @@ export function ResetPasswordPage() {
       return
     }
 
+    const { data: { session } } = await supabase.auth.getSession()
+    const isAdmin = (() => {
+      try {
+        return JSON.parse(atob(session?.access_token.split('.')[1] ?? ''))?.app_metadata?.techcoeur_admin === true
+      } catch {
+        return false
+      }
+    })()
     await supabase.auth.signOut({ scope: 'others' })
-    navigate('/login?message=password-updated', { replace: true })
+    navigate(isAdmin ? '/admin/login' : '/login?message=password-updated', { replace: true })
   }
 
   if (expired) {
