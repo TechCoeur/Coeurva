@@ -6,6 +6,8 @@ import { supabase } from '../../lib/supabase'
 import { useToast } from '../../contexts/ToastContext'
 import { useTenant } from '../../hooks/useTenant'
 import { AppShell } from '../../components/layout/AppShell'
+import { TaxProfileCard } from '../../components/settings/TaxProfileCard'
+import { usePermissions } from '../../hooks/usePermissions'
 
 const CURRENCIES = ['PHP', 'USD', 'EUR', 'GBP', 'JPY', 'SGD', 'AUD', 'CAD', 'HKD', 'CNY'] as const
 
@@ -22,6 +24,7 @@ type FormValues = z.infer<typeof schema>
 
 export function ProfileSettingsPage() {
   const toast = useToast()
+  const { can } = usePermissions()
   const { tenant, setTenant } = useTenant()
   const [logoPreview, setLogoPreview] = useState<string | null>(tenant?.logoUrl ?? null)
   const [uploadingLogo, setUploadingLogo] = useState(false)
@@ -289,6 +292,8 @@ export function ProfileSettingsPage() {
         </div>
 
       </form>
+
+      {can('view:audit-log') && <div style={{ marginTop: 16 }}><TaxProfileCard /></div>}
     </AppShell>
   )
 }

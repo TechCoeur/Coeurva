@@ -198,11 +198,13 @@ describe('CRVA-93 Reports hub', () => {
     expect(document.body.textContent).not.toMatch(/June 2026|TechCoeur HQ/)
   })
 
-  it('lists upcoming reports as disabled Coming soon tiles', async () => {
+  it('every report tile links to a live report page', async () => {
     mockApi(PL)
     renderHub()
     await screen.findByText('₱60,000.00')
-    expect(screen.getAllByText('Coming soon').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('Coming soon')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Cash Flow/ })).toHaveAttribute('href', '/reports/cash-flow')
+    expect(screen.getByRole('link', { name: /BIR Tax Report/ })).toHaveAttribute('href', '/reports/bir')
     expect(screen.getByRole('link', { name: /AR Aging/ })).toHaveAttribute('href', '/reports/ar-aging')
     expect(screen.getByRole('link', { name: /Balance Sheet/ })).toHaveAttribute('href', '/reports/balance-sheet')
   })
