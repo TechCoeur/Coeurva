@@ -116,6 +116,8 @@ builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
 builder.Services.AddScoped<IPaymentVoider, PaymentVoider>();
+builder.Services.AddScoped<IAdminActivityLogger, AdminActivityLogger>();
+builder.Services.AddScoped<AdminActivityFilter>();
 builder.Services.AddScoped<Coeurva.Api.Services.Bills.IBillService, Coeurva.Api.Services.Bills.BillService>();
 
 // CRVA-98 AI Analysis: fails soft (feature reports "not configured") when ANTHROPIC_API_KEY is absent.

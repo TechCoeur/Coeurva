@@ -4,7 +4,8 @@ import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
 import { AdminMfaPage } from './pages/admin/AdminMfaPage'
-import { AdminComingSoonPage } from './pages/admin/AdminComingSoonPage'
+import { ErrorLogPage } from './pages/admin/ErrorLogPage'
+import { ActivityLogPage } from './pages/admin/ActivityLogPage'
 import { AdminForgotPasswordPage } from './pages/admin/AdminForgotPasswordPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { HealthPage } from './pages/admin/HealthPage'
@@ -87,8 +88,8 @@ export default function App() {
           <Route path="health" element={<HealthPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
-          <Route path="errors" element={<AdminComingSoonPage title="Error Log" hint="Recent errors are listed on the dashboard." />} />
-          <Route path="activity" element={<AdminComingSoonPage title="Activity Log" hint="Per-tenant and per-agent activity is on their profile pages." />} />
+          <Route path="errors" element={<ErrorLogPage />} />
+          <Route path="activity" element={<ActivityLogPage />} />
           <Route path="portal-users" element={<PortalUsersPage />} />
           <Route path="portal-users/:userId" element={<AgentDetailPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />

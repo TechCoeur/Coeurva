@@ -16,13 +16,12 @@ public class ExceptionHandlingMiddleware(RequestDelegate next)
         }
         catch (Exception ex)
         {
-            await errorLoggingService.LogAsync(
-                tenantContext.HasTenant ? tenantContext.TenantId : null,
-                ex.GetType().Name,
-                context.Request.Path,
-                ex.Message,
-                ex.StackTrace,
-                context.Response.HasStarted ? null : StatusCodes.Status500InternalServerError);
+            var tenant = tenantContext.HasTenant ? tenantContext.TenantId : null;
+            var status = context.Response.HasStarted ? (int?)null : StatusCodes.Status500InternalServerError;
+            if (errorLoggingService is ICorrelatedErrorLogger correlated)
+                await correlated.LogAsync(tenant, ex.GetType().Name, context.Request.Path, ex.Message, ex.StackTrace, status, context.TraceIdentifier);
+            else
+                await errorLoggingService.LogAsync(tenant, ex.GetType().Name, context.Request.Path, ex.Message, ex.StackTrace, status);
 
             throw;
         }

@@ -137,6 +137,7 @@ public record SuspendTenantRequest(string Reason);
 [ApiController]
 [Route("api/admin")]
 [Authorize(Policy = Policies.AdminOnly)]
+[AdminActivity]
 public class AdminTenantsController(
     DapperContext dapperContext,
     AppDbContext db,

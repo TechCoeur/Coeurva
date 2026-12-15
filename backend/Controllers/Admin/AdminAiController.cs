@@ -10,6 +10,7 @@ namespace Coeurva.Api.Controllers.Admin;
 [ApiController]
 [Route("api/admin/ai")]
 [Authorize(Policy = Policies.AdminOnly)]
+[AdminActivity]
 public class AdminAiController(IAiStateStore store, IAuditService auditService) : ControllerBase
 {
     [HttpGet("usage")]

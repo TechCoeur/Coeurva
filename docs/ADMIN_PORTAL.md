@@ -75,3 +75,12 @@ Database-backed backend tests are skipped automatically when the database is unr
 - Admin pages each call `fetch` directly with the bearer token; consolidate into one `adminFetch` helper.
 - Error Log and Activity Log sidebar entries have no page yet (they show a "not available" screen).
 - Portal-user *list/detail* endpoints are readable by every agent; restrict to `admin` if that is not intended.
+
+## Error Log and Activity Log (CRVA-101)
+
+- **Error Log** (`/admin/errors`) reads `app_errors`. Every unhandled API exception is written by `ExceptionHandlingMiddleware` through `ErrorLoggingService`, which **redacts on write** (`LogRedactor`: JWTs, bearer tokens, `password=`/`token=` pairs, emails, PH mobiles, TINs, 12–19-digit numbers) and stores a `fingerprint` (type + normalised route + normalised message), the request correlation id and a severity. The page groups by fingerprint (count, first/last seen); detail drawer shows the correlation id; Acknowledge/Resolve applies to every occurrence of that fingerprint.
+- **Activity Log** (`/admin/activity`) reads `admin_activity_logs`. `[AdminActivity]` on `AdminTenantsController`, `AdminPortalUsersController`, `AdminAiController` and the triage endpoint records every non-GET admin action (actor, role, target, tenant, IP, result status). Logging never fails the request. **Not yet captured:** portal login/MFA events (they happen in Supabase, not the API) and impersonation (no such feature).
+- **Roles:** `admin` sees stack traces and can export CSV; `support_agent` sees redacted messages only (no stack, `403` on export). All `/api/admin/logs/*` endpoints sit behind `AdminOnly` (MFA `aal2`).
+- **Append-only:** no PUT/PATCH/DELETE endpoints; a DB trigger rejects UPDATE on `admin_activity_logs` and DELETE except inside the retention job's transaction (`coeurva.retention=on`).
+- **Retention (defaults, OQ-L-1):** errors 90 days, activity 365 days — in `DatabaseCleanupJob` (daily 02:00 UTC).
+- **Untested here:** all SQL (filters, grouping, trigger) has not run against a real database, and the 1M-row p95 target is unmeasured.

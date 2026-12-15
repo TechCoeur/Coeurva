@@ -30,5 +30,22 @@ public class DatabaseCleanupJob(AppDbContext db, ILogger<DatabaseCleanupJob> log
             $"DELETE FROM public.email_log WHERE sent_at < {emailCutoff}");
         logger.LogInformation("DatabaseCleanupJob deleted {Count} email_log rows older than {Cutoff:u}",
             emailsDeleted, emailCutoff);
+
+        // Error Log (90 days) and Activity Log (365 days) retention — CRVA-101 OQ-L-1 defaults.
+        var errorsCutoff = DateTime.UtcNow.AddDays(-90);
+        var errorsDeleted = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM public.app_errors WHERE occurred_at < {errorsCutoff}");
+        logger.LogInformation("DatabaseCleanupJob deleted {Count} app_errors older than {Cutoff:u}", errorsDeleted, errorsCutoff);
+
+        // The activity log is append-only; the trigger allows DELETE only inside this transaction's retention flag.
+        var activityCutoff = DateTime.UtcNow.AddDays(-365);
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.Database.ExecuteSqlRawAsync("SELECT set_config('coeurva.retention', 'on', true)");
+            var activityDeleted = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"DELETE FROM public.admin_activity_logs WHERE occurred_at < {activityCutoff}");
+            await tx.CommitAsync();
+            logger.LogInformation("DatabaseCleanupJob deleted {Count} admin_activity_logs older than {Cutoff:u}", activityDeleted, activityCutoff);
+        }
     }
 }
