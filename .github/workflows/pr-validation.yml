@@ -24,7 +24,7 @@ jobs:
         run: dotnet build tests/Coeurva.Api.Tests.csproj --no-restore -c Release
 
       - name: Test
-        run: dotnet test tests/Coeurva.Api.Tests.csproj --no-build -c Release --logger "github" --results-directory ./test-results
+        run: dotnet test tests/Coeurva.Api.Tests.csproj --no-build -c Release --logger GitHubActions --results-directory ./test-results
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
