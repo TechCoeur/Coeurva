@@ -31,7 +31,8 @@ public record UpdateInvoiceRequest(
 
 public record InvoiceLineItemResponse(Guid Id, string Description, decimal Quantity, decimal UnitPrice, decimal Amount);
 
-public record SendInvoiceRequest(string? Message);
+/// <param name="Resend">True for a deliberate "Resend": bypasses the accidental-duplicate guard (CRVA-91).</param>
+public record SendInvoiceRequest(string? Message, bool Resend = false);
 
 public record UpdateInvoiceRemindersRequest(bool RemindersDisabled);
 

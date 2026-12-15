@@ -115,6 +115,7 @@ builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+builder.Services.AddScoped<IEmailSendGuard, EmailSendGuard>();
 builder.Services.AddScoped<IdempotencyFilter>();
 builder.Services.AddHttpClient<Coeurva.Api.Services.Payments.HitPayProvider>();
 builder.Services.AddHttpClient<Coeurva.Api.Services.Payments.XenditProvider>();

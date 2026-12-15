@@ -23,7 +23,8 @@ public class TeamController(
     IEmailService emailService,
     IConfiguration configuration,
     HttpClient httpClient,
-    ILogger<TeamController> logger) : ControllerBase
+    ILogger<TeamController> logger,
+    IEmailSendGuard? emailSendGuard = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -163,6 +164,20 @@ public class TeamController(
         var inviterIdStr = User.FindFirst("sub")?.Value;
         Guid? inviterId = Guid.TryParse(inviterIdStr, out var g) ? g : null;
 
+        // A double-click / retried request must not cancel the first invite (whose link was just emailed) and send a second (CRVA-91).
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var emailClaimed = emailSendGuard is null || await emailSendGuard.TryClaimAsync(
+            tenant.Id, EmailTypes.TeamInvite, tenant.Id.ToString(), normalizedEmail, EmailSendGuard.DefaultWindow, ct: ct);
+        if (!emailClaimed)
+        {
+            var pending = await db.TenantInvites
+                .Where(i => i.TenantId == tenant.Id && i.Email == normalizedEmail && i.Status == "pending")
+                .OrderByDescending(i => i.CreatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (pending is not null)
+                return Ok(ToResponse(pending));
+        }
+
         // Cancel any existing pending invite for this email+tenant
         var existing = await db.TenantInvites
             .Where(i => i.TenantId == tenant.Id && i.Email == request.Email && i.Status == "pending")
@@ -197,6 +212,8 @@ public class TeamController(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Invitation created but email failed to send for {Email}", invite.Email);
+            if (emailSendGuard is not null)
+                await emailSendGuard.ReleaseAsync(tenant.Id, EmailTypes.TeamInvite, tenant.Id.ToString(), invite.Email, CancellationToken.None);
         }
 
         await auditService.LogAsync(new AuditEntry(

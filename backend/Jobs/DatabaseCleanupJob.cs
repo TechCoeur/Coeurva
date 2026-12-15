@@ -23,5 +23,12 @@ public class DatabaseCleanupJob(AppDbContext db, ILogger<DatabaseCleanupJob> log
             $"DELETE FROM public.idempotency_keys WHERE created_at < {keysCutoff}");
         logger.LogInformation("DatabaseCleanupJob deleted {Count} idempotency keys older than {Cutoff:u}",
             keysDeleted, keysCutoff);
+
+        // Email send-guard rows only matter inside the duplicate window (CRVA-91); keep a week for diagnostics.
+        var emailCutoff = DateTime.UtcNow.AddDays(-7);
+        var emailsDeleted = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM public.email_log WHERE sent_at < {emailCutoff}");
+        logger.LogInformation("DatabaseCleanupJob deleted {Count} email_log rows older than {Cutoff:u}",
+            emailsDeleted, emailCutoff);
     }
 }
