@@ -38,7 +38,6 @@ import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { ArAgingPage } from './pages/reports/ArAging'
 import { ApAgingPage } from './pages/reports/ApAging'
-import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
@@ -188,14 +187,7 @@ export default function App() {
               </RequireRole>
             }
           />
-          <Route
-            path="/team"
-            element={
-              <RequireRole action="manage:team" message="You don't have permission to manage the team">
-                <TeamPage />
-              </RequireRole>
-            }
-          />
+          <Route path="/team" element={<Navigate to="/settings/team" replace />} />
           <Route path="/settings" element={<ProfileSettingsPage />} />
           <Route path="/settings/profile" element={<ProfileSettingsPage />} />
           <Route
