@@ -245,7 +245,7 @@ public class ReportsController(
                 COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date <  @FiscalStart)), 0)::bigint AS PriorCreditCentavos
             FROM journal_entry_lines jel
             JOIN journal_entries je    ON je.id  = jel.journal_entry_id
-            JOIN chart_of_accounts coa ON coa.id = jel.chart_of_account_id
+            JOIN chart_of_accounts coa ON coa.id = COALESCE(jel.chart_of_account_id, jel.account_id)
             WHERE jel.tenant_id  = @TenantId
               AND je.tenant_id   = @TenantId
               AND coa.tenant_id  = @TenantId
@@ -265,6 +265,96 @@ public class ReportsController(
                 FiscalStart = BalanceSheetCalculator.FiscalYearStart(asOf).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
                 SubAccountId = subAccountId,
             });
+    }
+
+    // ── Cash Flow ────────────────────────────────────────────────────────────
+
+    [HttpGet("cash-flow")]
+    public async Task<IActionResult> GetCashFlow(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (from > to)
+            return UnprocessableEntity(new { error = "'from' must not be after 'to'." });
+
+        return Ok(await BuildCashFlowAsync(tenantId, from, to, subAccountId, cancellationToken));
+    }
+
+    [HttpGet("cash-flow/export")]
+    public async Task<IActionResult> ExportCashFlow(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "excel",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (from > to)
+            return UnprocessableEntity(new { error = "'from' must not be after 'to'." });
+
+        var report = await BuildCashFlowAsync(tenantId, from, to, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"cash-flow-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}";
+
+        if (string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase))
+            return File(new CashFlowDocument(report, tenantName).GeneratePdf(), "application/pdf", stem + ".pdf");
+
+        using var wb = new XLWorkbook();
+        CashFlowExport.BuildWorkbook(wb, report, tenantName);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+    }
+
+    private async Task<CashFlowResponse> BuildCashFlowAsync(
+        Guid tenantId, DateOnly from, DateOnly to, Guid? subAccountId, CancellationToken cancellationToken)
+    {
+        var currency = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.DefaultCurrency)
+            .FirstOrDefaultAsync(cancellationToken) ?? "PHP";
+
+        using var conn = dapperContext.CreateConnection();
+        var rows = await conn.QueryAsync<CashFlowRaw>(
+            """
+            SELECT
+                coa.id           AS AccountId,
+                coa.account_code AS AccountCode,
+                coa.account_name AS AccountName,
+                lower(coa.account_type) AS AccountType,
+                coa.cash_flow_category  AS Category,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date <  @From)), 0)::bigint AS OpeningDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date <  @From)), 0)::bigint AS OpeningCreditCentavos,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date >= @From)), 0)::bigint AS MovementDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date >= @From)), 0)::bigint AS MovementCreditCentavos
+            FROM journal_entry_lines jel
+            JOIN journal_entries je    ON je.id  = jel.journal_entry_id
+            JOIN chart_of_accounts coa ON coa.id = COALESCE(jel.chart_of_account_id, jel.account_id)
+            WHERE jel.tenant_id  = @TenantId
+              AND je.tenant_id   = @TenantId
+              AND coa.tenant_id  = @TenantId
+              AND je.is_posted   = true
+              AND je.is_deleted  = false
+              AND jel.is_deleted = false
+              AND coa.is_deleted = false
+              AND je.entry_date  < @ToExclusive
+              AND (@SubAccountId::uuid IS NULL OR COALESCE(jel.sub_account_id, je.sub_account_id) = @SubAccountId::uuid)
+            GROUP BY coa.id, coa.account_code, coa.account_name, coa.account_type, coa.cash_flow_category
+            ORDER BY coa.account_code
+            """,
+            new
+            {
+                TenantId = tenantId,
+                From = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                ToExclusive = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                SubAccountId = subAccountId,
+            });
+
+        return CashFlowCalculator.Build(rows, from, to, currency, DateTimeOffset.UtcNow);
     }
 
     // ── AR Aging ─────────────────────────────────────────────────────────────

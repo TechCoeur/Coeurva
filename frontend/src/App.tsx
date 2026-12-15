@@ -38,6 +38,7 @@ import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { ArAgingPage } from './pages/reports/ArAging'
 import { BalanceSheetPage } from './pages/reports/BalanceSheet'
+import { CashFlowPage } from './pages/reports/CashFlow'
 import { AiAnalysisPage } from './pages/reports/AiAnalysis'
 import { ApAgingPage } from './pages/reports/ApAging'
 import { ProfileSettingsPage } from './pages/settings/Profile'
@@ -162,6 +163,14 @@ export default function App() {
             element={
               <RequireRole action="view:reports" message="You don't have permission to access Reports">
                 <BalanceSheetPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/cash-flow"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <CashFlowPage />
               </RequireRole>
             }
           />

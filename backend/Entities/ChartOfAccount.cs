@@ -10,4 +10,6 @@ public class ChartOfAccount : SoftDeletableEntity
     public bool IsSystem { get; set; } = false;
     public bool IsActive { get; set; } = true;
     public string TaxTreatment { get; set; } = "none";
+    /// <summary>CRVA-96: null = derive from type/code/name (see CashFlowCalculator.DefaultCategory).</summary>
+    public string? CashFlowCategory { get; set; }
 }
