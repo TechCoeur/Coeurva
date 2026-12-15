@@ -78,23 +78,36 @@ public class RecurringInvoiceService(IServiceScopeFactory scopeFactory, ILogger<
         DapperContext dapperContext,
         CancellationToken cancellationToken)
     {
-        var template = await invoiceRepository.GetByIdWithLinesAsync(schedule.TemplateInvoiceId, schedule.TenantId, cancellationToken);
+        // Claim the schedule and generate + advance in ONE transaction (CRVA-89): a concurrent worker skips the locked row,
+        // and a crash before commit rolls the invoice back too, so the next run can't produce a duplicate.
+        using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
+        await conn.OpenAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+
+        var claimed = await scheduleRepository.ClaimDueAsync(schedule.Id, schedule.NextRunDate, conn, tx, cancellationToken);
+        if (claimed is null)
+        {
+            logger.LogInformation("Recurring schedule {ScheduleId} was already claimed or processed; skipping.", schedule.Id);
+            return;
+        }
+
+        var template = await invoiceRepository.GetByIdWithLinesAsync(claimed.TemplateInvoiceId, claimed.TenantId, cancellationToken);
         if (template is null)
         {
             logger.LogWarning("Recurring schedule {ScheduleId} references missing template invoice {InvoiceId}.",
-                schedule.Id, schedule.TemplateInvoiceId);
+                claimed.Id, claimed.TemplateInvoiceId);
             return;
         }
 
         var newInvoice = new Invoice
         {
             Id = Guid.NewGuid(),
-            TenantId = schedule.TenantId,
+            TenantId = claimed.TenantId,
             ClientId = template.ClientId,
             Currency = template.Currency,
             TaxRate = template.TaxRate,
             DiscountAmount = template.DiscountAmount,
-            DueDate = ComputeDueDate(schedule.Frequency),
+            DueDate = ComputeDueDate(claimed.Frequency),
             Notes = template.Notes,
             IssuedDate = DateTimeOffset.UtcNow,
             CreatedBy = template.CreatedBy
@@ -107,14 +120,10 @@ public class RecurringInvoiceService(IServiceScopeFactory scopeFactory, ILogger<
             UnitPrice = l.UnitPrice
         }).ToList();
 
-        var created = await invoiceRepository.InsertAsync(newInvoice, lines, cancellationToken);
+        var created = await invoiceRepository.InsertAsync(newInvoice, lines, conn, tx, cancellationToken);
 
-        var nextRunDate = ComputeNextRunDate(schedule.NextRunDate, schedule.Frequency);
-
-        using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
-        await conn.OpenAsync(cancellationToken);
-        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
-        await scheduleRepository.AdvanceNextRunDateAsync(schedule.Id, nextRunDate, conn, tx, cancellationToken);
+        var nextRunDate = ComputeNextRunDate(claimed.NextRunDate, claimed.Frequency);
+        await scheduleRepository.AdvanceNextRunDateAsync(claimed.Id, nextRunDate, conn, tx, cancellationToken);
         await tx.CommitAsync(cancellationToken);
 
         var contactEmail = await conn.ExecuteScalarAsync<string?>(

@@ -9,6 +9,10 @@ namespace Coeurva.Api.Repositories;
 public interface IInvoiceRepository
 {
     Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, CancellationToken cancellationToken = default);
+
+    /// <summary>Inserts inside the caller's transaction (the caller commits). Used where the insert must be atomic with other writes, e.g. recurring generation (CRVA-89).</summary>
+    Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
+        => throw new NotSupportedException();
     Task<Invoice?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<Invoice?> GetByIdWithLinesAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
     Task<IEnumerable<Invoice>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
@@ -30,6 +34,14 @@ public class InvoiceRepository(
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
+        var inserted = await InsertAsync(invoice, lines, connection, transaction, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+        return inserted;
+    }
+
+    public async Task<Invoice> InsertAsync(Invoice invoice, IReadOnlyList<InvoiceLineItem> lines, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
+    {
         var subtotal = lines.Sum(l => l.Quantity * l.UnitPrice);
         var taxAmount = Math.Round((subtotal - invoice.DiscountAmount) * invoice.TaxRate, 2);
 
@@ -149,8 +161,6 @@ public class InvoiceRepository(
                     transaction,
                     cancellationToken: cancellationToken));
         }
-
-        await transaction.CommitAsync(cancellationToken);
 
         invoice.LineItems = lineEntities;
         return invoice;

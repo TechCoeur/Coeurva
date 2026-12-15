@@ -246,6 +246,52 @@ public class RecurringInvoicesBddTests
     }
 
     // ═════════════════════════════════════════════════════════════════════════
+    // CRVA-89 — Two workers running the job at once generate one invoice
+    // ═════════════════════════════════════════════════════════════════════════
+
+    [SkippableFact]
+    public async Task Concurrent_GenerationRuns_ForSameDueSchedule_YieldExactlyOneInvoice()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+
+        var (tenantId, invoiceId, _) = await SeedTemplateInvoiceAsync(conn);
+
+        try
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var schedule = await SeedScheduleAsync(tenantId, invoiceId, "monthly", today);
+
+            var (workerA, _) = BuildRecurringInvoiceService(tenantId, "Acme Corp");
+            var (workerB, _) = BuildRecurringInvoiceService(tenantId, "Acme Corp");
+            await Task.WhenAll(
+                workerA.ProcessDueSchedulesAsync(CancellationToken.None),
+                workerB.ProcessDueSchedulesAsync(CancellationToken.None));
+
+            var generated = await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM invoices WHERE tenant_id = @TenantId AND id != @TemplateId",
+                new { TenantId = tenantId, TemplateId = invoiceId });
+            Assert.Equal(1, generated);
+
+            var nextRun = await conn.ExecuteScalarAsync<DateTime>(
+                "SELECT next_run_date FROM recurring_schedules WHERE id = @Id", new { schedule.Id });
+            Assert.Equal(today.AddMonths(1), DateOnly.FromDateTime(nextRun));
+
+            // A later run in the same period must not generate again.
+            await workerA.ProcessDueSchedulesAsync(CancellationToken.None);
+            Assert.Equal(1, await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM invoices WHERE tenant_id = @TenantId AND id != @TemplateId",
+                new { TenantId = tenantId, TemplateId = invoiceId }));
+        }
+        finally
+        {
+            await CleanupAsync(conn, tenantId);
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
     // Scenario 2 — User pauses a recurring schedule
     // ═════════════════════════════════════════════════════════════════════════
 
