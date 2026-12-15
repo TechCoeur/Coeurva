@@ -8,19 +8,14 @@ import { useSubAccountStore } from '../stores/subAccountStore'
 import { formatSignedCurrency } from '../utils/currency'
 import { downloadBlob } from '../utils/download'
 import {
-  PRESET_LABELS,
   periodFromParams,
   periodLabel,
   periodToParams,
-  presetPeriod,
   previousPeriod,
   toDateParam,
-  parseDateParam,
-  startOfDay,
-  endOfDay,
   type Period,
-  type PresetKey,
 } from '../utils/reportPeriod'
+import { PeriodPicker } from '../components/reports/PeriodPicker'
 
 // ── API types (centavos) ─────────────────────────────────────────────────────
 
@@ -118,9 +113,6 @@ export function ReportsPage() {
   const subAccountId = useSubAccountStore(s => s.activeSubAccountId)
   const [params, setParams] = useSearchParams()
   const period = useMemo(() => periodFromParams(params), [params])
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [customFrom, setCustomFrom] = useState(toDateParam(period.from))
-  const [customTo, setCustomTo] = useState(toDateParam(period.to))
 
   const [report, setReport] = useState<ProfitAndLoss | null>(null)
   const [trend, setTrend] = useState<TrendPoint[]>([])
@@ -169,17 +161,7 @@ export function ReportsPage() {
 
   const applyPeriod = useCallback((p: Period) => {
     setParams(periodToParams(p), { replace: false })
-    setCustomFrom(toDateParam(p.from))
-    setCustomTo(toDateParam(p.to))
-    setPickerOpen(false)
   }, [setParams])
-
-  const applyCustom = () => {
-    const f = parseDateParam(customFrom)
-    const t = parseDateParam(customTo)
-    if (!f || !t || f > t) return
-    applyPeriod({ from: startOfDay(f), to: endOfDay(t), preset: 'custom' as PresetKey })
-  }
 
   async function handleExport(format: 'pdf' | 'excel') {
     setExporting(true)
@@ -209,50 +191,11 @@ export function ReportsPage() {
           <div className="page-title">Financial Reports</div>
           <div className="page-subtitle">Period: {label}{businessName ? ` · ${businessName}` : ''}</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, position: 'relative' }}>
+        <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn btn-ghost btn-sm" onClick={() => handleExport('pdf')} disabled={exporting || loading || !report}>
             {exporting ? 'Exporting…' : 'Export PDF'}
           </button>
-          <button
-            className="btn btn-secondary btn-sm"
-            aria-haspopup="dialog"
-            aria-expanded={pickerOpen}
-            onClick={() => setPickerOpen(o => !o)}
-          >
-            Change period
-          </button>
-          {pickerOpen && (
-            <div
-              role="dialog"
-              aria-label="Choose report period"
-              className="card"
-              style={{ position: 'absolute', right: 0, top: '100%', marginTop: 6, zIndex: 20, minWidth: 260, boxShadow: '0 4px 14px rgba(0,0,0,0.12)' }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>
-                {(Object.keys(PRESET_LABELS) as Array<keyof typeof PRESET_LABELS>).map(key => (
-                  <button
-                    key={key}
-                    className={`btn btn-sm ${period.preset === key ? 'btn-primary' : 'btn-ghost'}`}
-                    style={{ justifyContent: 'flex-start' }}
-                    onClick={() => applyPeriod(presetPeriod(key))}
-                  >
-                    {PRESET_LABELS[key]}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'end' }}>
-                <label style={{ fontSize: 11 }}>
-                  From
-                  <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)} style={{ display: 'block' }} />
-                </label>
-                <label style={{ fontSize: 11 }}>
-                  To
-                  <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)} style={{ display: 'block' }} />
-                </label>
-              </div>
-              <button className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={applyCustom}>Apply</button>
-            </div>
-          )}
+          <PeriodPicker period={period} onChange={applyPeriod} />
         </div>
       </div>
 

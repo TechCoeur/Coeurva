@@ -85,7 +85,8 @@ public class PaymentsBddTests
         var c = new PaymentsController(
             new PaymentRepository(Dapper(), new StubTenantContext(tenantId)),
             new NoopAudit(), new StubTenantContext(tenantId),
-            new AutoJournalService(new LedgerService(Dapper())), Recorder(), Dapper());
+            new AutoJournalService(new LedgerService(Dapper())), Recorder(), Dapper(),
+            new PaymentVoider(new LedgerService(Dapper())));
         c.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext
@@ -227,6 +228,54 @@ public class PaymentsBddTests
                 "SELECT COUNT(*) FROM journal_entries WHERE tenant_id = @t AND reference_type = 'payment'", new { t = tenantId }));
         }
         finally { await CleanupAsync(conn, tenantId); }
+    }
+
+    [SkippableFact] // CRVA-94: voiding a payment reopens the invoice, reverses the journal and is idempotent
+    public async Task Void_Payment_RestoresInvoiceBalance_PostsReversal_AndSecondVoidIs404()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        var (tenantId, invoiceId) = await SeedAsync(conn, 5_000m);
+        try
+        {
+            var user = Guid.NewGuid();
+            await Payments(tenantId, user).RecordOffline(invoiceId, new RecordOfflinePaymentRequest(5_000m, "cash", DateTimeOffset.UtcNow));
+            var paymentId = await conn.ExecuteScalarAsync<Guid>("SELECT id FROM payments WHERE invoice_id = @i", new { i = invoiceId });
+
+            Assert.IsType<NoContentResult>(await Payments(tenantId, user).SoftDelete(paymentId));
+
+            Assert.Equal(("sent", 0m, 5_000m), await conn.QuerySingleAsync<(string, decimal, decimal)>(
+                "SELECT status, amount_paid, outstanding_balance FROM invoices WHERE id = @i", new { i = invoiceId }));
+            Assert.Equal(1, await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM journal_entries WHERE tenant_id = @t AND reference_type = 'payment_reversal'", new { t = tenantId }));
+            Assert.Equal(0L, await conn.ExecuteScalarAsync<long>(
+                "SELECT COALESCE(SUM(debit_amount) - SUM(credit_amount), 0) FROM journal_entry_lines WHERE tenant_id = @t", new { t = tenantId }));
+
+            Assert.IsType<NotFoundResult>(await Payments(tenantId, user).SoftDelete(paymentId));
+        }
+        finally { await CleanupAsync(conn, tenantId); }
+    }
+
+    [SkippableFact] // CRVA-94: tenant isolation — another tenant's payment cannot be voided or listed
+    public async Task Void_And_List_AreTenantScoped()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        var (tenantA, invoiceA) = await SeedAsync(conn, 1_000m);
+        var (tenantB, _) = await SeedAsync(conn, 2_000m);
+        try
+        {
+            await Payments(tenantA, Guid.NewGuid()).RecordOffline(invoiceA, new RecordOfflinePaymentRequest(1_000m, "cash", DateTimeOffset.UtcNow));
+            var paymentId = await conn.ExecuteScalarAsync<Guid>("SELECT id FROM payments WHERE invoice_id = @i", new { i = invoiceA });
+
+            Assert.IsType<NotFoundResult>(await Payments(tenantB, Guid.NewGuid()).SoftDelete(paymentId));
+
+            var list = Assert.IsType<OkObjectResult>(await Payments(tenantB, Guid.NewGuid()).GetAll(new PaymentListQuery()));
+            Assert.Contains("total = 0", list.Value!.ToString());
+        }
+        finally { await CleanupAsync(conn, tenantA); await CleanupAsync(conn, tenantB); }
     }
 
     [SkippableFact] // Scenario: User records a partial payment

@@ -115,6 +115,7 @@ builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
+builder.Services.AddScoped<IPaymentVoider, PaymentVoider>();
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddScoped<IEmailSendGuard, EmailSendGuard>();
 builder.Services.AddScoped<IdempotencyFilter>();

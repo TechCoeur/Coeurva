@@ -20,18 +20,212 @@ public class PaymentsController(
     ITenantContext tenantContext,
     IAutoJournalService autoJournalService,
     IPaymentRecorder paymentRecorder,
-    DapperContext dapperContext) : ControllerBase
+    DapperContext dapperContext,
+    IPaymentVoider paymentVoider) : ControllerBase
 {
+    private const string PhpExpr =
+        "p.amount * CASE WHEN UPPER(COALESCE(p.currency, i.currency, 'PHP')) = 'PHP' THEN 1 " +
+        "ELSE COALESCE(NULLIF(i.fx_rate_used, 0), NULLIF(p.fx_rate, 0), 1) END";
+
+    private const string PaymentJoins =
+        """
+        FROM payments p
+        LEFT JOIN invoices i ON i.id = p.invoice_id AND i.tenant_id = p.tenant_id
+        LEFT JOIN contacts c ON c.id = i.client_id AND c.is_deleted = false
+        LEFT JOIN users u ON u.id = p.recorded_by
+        """;
+
+    /// <summary>Server-side paged, sortable, filterable payment list with invoice number and client name (CRVA-94).</summary>
     [HttpGet]
     public async Task<IActionResult> GetAll(
-        [FromQuery] bool includeDeleted = false,
+        [FromQuery] PaymentListQuery query,
         CancellationToken cancellationToken = default)
     {
         if (tenantContext.TenantId is not { } tenantId)
             return Unauthorized();
 
-        var payments = await paymentRepository.GetAllAsync(tenantId, includeDeleted, cancellationToken);
-        return Ok(payments);
+        var page = Math.Max(1, query.Page);
+        var pageSize = Math.Clamp(query.PageSize, 1, 200);
+        var (where, args) = BuildFilter(query, tenantId);
+        args.Add("PageSize", pageSize);
+        args.Add("Offset", (page - 1) * pageSize);
+
+        var sort = query.Sort?.ToLowerInvariant() switch
+        {
+            "amount" => "p.amount",
+            "invoice" => "i.invoice_number",
+            "client" => "ClientName",
+            _ => "p.paid_at",
+        };
+        var dir = string.Equals(query.Dir, "asc", StringComparison.OrdinalIgnoreCase) ? "ASC" : "DESC";
+
+        using var conn = dapperContext.CreateConnection();
+        var total = await conn.ExecuteScalarAsync<int>(
+            new CommandDefinition($"SELECT COUNT(*) {PaymentJoins} WHERE {where}", args, cancellationToken: cancellationToken));
+
+        var rows = (await conn.QueryAsync<PaymentListRow>(
+            new CommandDefinition(
+                $"""
+                SELECT p.id AS Id, p.paid_at AS PaidAt, p.amount AS Amount,
+                       COALESCE(p.currency, i.currency, 'PHP') AS Currency,
+                       p.fx_rate AS FxRate, p.foreign_amount AS ForeignAmount,
+                       ({PhpExpr}) AS PhpAmount,
+                       p.method AS Method, p.provider AS Provider, p.payment_type AS PaymentType,
+                       p.reference_number AS ReferenceNumber,
+                       p.invoice_id AS InvoiceId, i.invoice_number AS InvoiceNumber,
+                       TRIM(COALESCE(c.first_name || ' ' || c.last_name, c.first_name, c.last_name)) AS ClientName,
+                       COALESCE(NULLIF(u.full_name, ''), u.email) AS RecordedByName
+                {PaymentJoins}
+                WHERE {where}
+                ORDER BY {sort} {dir} NULLS LAST, p.created_at DESC
+                LIMIT @PageSize OFFSET @Offset
+                """,
+                args, cancellationToken: cancellationToken))).ToList();
+
+        foreach (var r in rows) r.MethodLabel = PaymentMethodLabels.Normalize(r.Method, r.Provider);
+
+        return Ok(new { items = rows, total, page, pageSize });
+    }
+
+    /// <summary>Totals, previous-period delta, method mix, FX receipts (PHP equivalents) and open receivables for the period.</summary>
+    [HttpGet("summary")]
+    public async Task<IActionResult> GetSummary(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] DateTimeOffset? compareFrom = null,
+        [FromQuery] DateTimeOffset? compareTo = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (to < from)
+            return BadRequest(new { error = "'to' must not be before 'from'." });
+
+        var (prevFrom, prevTo) = compareFrom is { } cf && compareTo is { } ct
+            ? (cf, ct)
+            : ProfitAndLossCalculator.PreviousPeriod(from, to);
+
+        using var conn = dapperContext.CreateConnection();
+
+        var groups = (await conn.QueryAsync<PaymentSummaryInput>(
+            new CommandDefinition(
+                $"""
+                SELECT p.method AS Method,
+                       COALESCE(p.currency, i.currency, 'PHP') AS Currency,
+                       SUM(p.amount) AS Amount,
+                       SUM({PhpExpr}) AS PhpAmount,
+                       COUNT(*)::int AS Count,
+                       MAX(i.issued_date) AS RateDate
+                {PaymentJoins}
+                WHERE p.tenant_id = @TenantId AND p.is_deleted = false
+                  AND p.paid_at >= @From AND p.paid_at <= @To {SubAccountClause()}
+                GROUP BY p.method, COALESCE(p.currency, i.currency, 'PHP')
+                """,
+                new { TenantId = tenantId, From = from, To = to, SubAccountId = tenantContext.ActiveSubAccountId },
+                cancellationToken: cancellationToken))).ToList();
+
+        var previousTotal = await conn.ExecuteScalarAsync<decimal?>(
+            new CommandDefinition(
+                $"""
+                SELECT SUM({PhpExpr})
+                {PaymentJoins}
+                WHERE p.tenant_id = @TenantId AND p.is_deleted = false
+                  AND p.paid_at >= @From AND p.paid_at <= @To {SubAccountClause()}
+                """,
+                new { TenantId = tenantId, From = prevFrom, To = prevTo, SubAccountId = tenantContext.ActiveSubAccountId },
+                cancellationToken: cancellationToken)) ?? 0m;
+
+        var awaiting = await conn.ExecuteScalarAsync<decimal?>(
+            new CommandDefinition(
+                """
+                SELECT SUM(i.outstanding_balance * CASE WHEN UPPER(i.currency) = 'PHP' THEN 1 ELSE COALESCE(NULLIF(i.fx_rate_used, 0), 1) END)
+                FROM invoices i
+                WHERE i.tenant_id = @TenantId AND i.is_deleted = false AND i.status IN ('sent', 'viewed', 'overdue')
+                """,
+                new { TenantId = tenantId }, cancellationToken: cancellationToken)) ?? 0m;
+
+        var summary = PaymentSummaryBuilder.Build(groups, previousTotal);
+        return Ok(new
+        {
+            summary.Total, summary.PreviousTotal, summary.DeltaPct, summary.Count,
+            summary.ByMethod, summary.ByCurrency, summary.FxReceivedPhp,
+            awaitingPayment = awaiting,
+        });
+    }
+
+    /// <summary>CSV export of the transactions matching the current filters (capped at 50,000 rows).</summary>
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(
+        [FromQuery] PaymentListQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var (where, args) = BuildFilter(query, tenantId);
+        using var conn = dapperContext.CreateConnection();
+        var rows = (await conn.QueryAsync<PaymentListRow>(
+            new CommandDefinition(
+                $"""
+                SELECT p.paid_at AS PaidAt, p.amount AS Amount, COALESCE(p.currency, i.currency, 'PHP') AS Currency,
+                       ({PhpExpr}) AS PhpAmount, p.method AS Method, p.provider AS Provider, p.payment_type AS PaymentType,
+                       p.reference_number AS ReferenceNumber, i.invoice_number AS InvoiceNumber,
+                       TRIM(COALESCE(c.first_name || ' ' || c.last_name, c.first_name, c.last_name)) AS ClientName,
+                       COALESCE(NULLIF(u.full_name, ''), u.email) AS RecordedByName
+                {PaymentJoins}
+                WHERE {where}
+                ORDER BY p.paid_at DESC LIMIT 50000
+                """,
+                args, cancellationToken: cancellationToken))).ToList();
+
+        var csv = PaymentCsv.Build(rows);
+        return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8",
+            $"payments-{DateTime.UtcNow:yyyy-MM-dd}.csv");
+    }
+
+    private string SubAccountClause() =>
+        tenantContext.ActiveSubAccountId.HasValue ? "AND (p.sub_account_id = @SubAccountId OR p.sub_account_id IS NULL)" : "";
+
+    private (string Where, DynamicParameters Args) BuildFilter(PaymentListQuery q, Guid tenantId)
+    {
+        var args = new DynamicParameters();
+        args.Add("TenantId", tenantId);
+        var where = new List<string> { "p.tenant_id = @TenantId", "p.is_deleted = false" };
+
+        if (tenantContext.ActiveSubAccountId is { } sub)
+        {
+            where.Add("(p.sub_account_id = @SubAccountId OR p.sub_account_id IS NULL)");
+            args.Add("SubAccountId", sub);
+        }
+        if (q.From is { } from) { where.Add("p.paid_at >= @From"); args.Add("From", from); }
+        if (q.To is { } to) { where.Add("p.paid_at <= @To"); args.Add("To", to); }
+        if (q.InvoiceId is { } inv) { where.Add("p.invoice_id = @InvoiceId"); args.Add("InvoiceId", inv); }
+        if (q.ClientId is { } cl) { where.Add("i.client_id = @ClientId"); args.Add("ClientId", cl); }
+        if (!string.IsNullOrWhiteSpace(q.Type)) { where.Add("p.payment_type = @Type"); args.Add("Type", q.Type.Trim().ToLowerInvariant()); }
+
+        if (!string.IsNullOrWhiteSpace(q.Method))
+        {
+            if (PaymentMethodLabels.RawValuesByLabel.TryGetValue(q.Method.Trim(), out var raw))
+            {
+                where.Add("LOWER(COALESCE(p.method, '')) = ANY(@MethodRaw)");
+                args.Add("MethodRaw", raw);
+            }
+            else
+            {
+                // "Other" = anything that is not one of the named methods
+                where.Add("NOT (LOWER(COALESCE(p.method, '')) = ANY(@KnownRaw))");
+                args.Add("KnownRaw", PaymentMethodLabels.RawValuesByLabel.Values.SelectMany(v => v).ToArray());
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var term = q.Search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            where.Add("(i.invoice_number ILIKE @Search OR COALESCE(c.first_name || ' ' || c.last_name, c.first_name, c.last_name, '') ILIKE @Search)");
+            args.Add("Search", $"%{term}%");
+        }
+
+        return (string.Join(" AND ", where), args);
     }
 
     [HttpPost]
@@ -108,7 +302,7 @@ public class PaymentsController(
 
     /// <summary>Record an offline payment (cash / cheque / bank transfer) against an invoice (CRVA-80).</summary>
     [HttpPost("/invoices/{invoiceId:guid}/payments")]
-    [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Authorize(Policy = Policies.StaffOrAbove)] // OQ-107-3: Staff may record offline payments (matches the role description and the UI)
     [Idempotent]
     public async Task<IActionResult> RecordOffline(
         Guid invoiceId,
@@ -215,6 +409,7 @@ public class PaymentsController(
         }));
     }
 
+    /// <summary>Voids a payment: restores the invoice balance, posts a reversing journal entry and writes an audit entry.</summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.AccountantOrAbove)]
     public async Task<IActionResult> SoftDelete(
@@ -230,8 +425,91 @@ public class PaymentsController(
         if (!Guid.TryParse(sub, out var userId))
             return Unauthorized();
 
-        await paymentRepository.SoftDeleteAsync(id, tenantId, userId, cancellationToken);
+        using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
+        await conn.OpenAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken) as NpgsqlTransaction
+            ?? throw new InvalidOperationException("Failed to begin transaction.");
+
+        var result = await paymentVoider.VoidAsync(tx, tenantId, id, userId, cancellationToken);
+        if (result.Outcome == VoidPaymentOutcome.NotFound)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return NotFound();
+        }
+
+        await tx.CommitAsync(cancellationToken);
+
+        await auditService.LogAsync(new AuditEntry(
+            Action:        "payment.voided",
+            EntityType:    "Payment",
+            EntityId:      id,
+            AfterSnapshot: new { result.InvoiceId, result.Amount, result.InvoiceStatus }
+        ), cancellationToken);
+
         return NoContent();
+    }
+}
+
+public sealed class PaymentListQuery
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+    public string? Sort { get; set; }
+    public string? Dir { get; set; }
+    public DateTimeOffset? From { get; set; }
+    public DateTimeOffset? To { get; set; }
+    public string? Method { get; set; }
+    public string? Type { get; set; }
+    public Guid? InvoiceId { get; set; }
+    public Guid? ClientId { get; set; }
+    public string? Search { get; set; }
+}
+
+public sealed class PaymentListRow
+{
+    public Guid Id { get; set; }
+    public DateTimeOffset PaidAt { get; set; }
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "PHP";
+    public decimal FxRate { get; set; }
+    public decimal ForeignAmount { get; set; }
+    public decimal PhpAmount { get; set; }
+    public string? Method { get; set; }
+    public string MethodLabel { get; set; } = PaymentMethodLabels.Other;
+    public string? Provider { get; set; }
+    public string PaymentType { get; set; } = "offline";
+    public string? ReferenceNumber { get; set; }
+    public Guid? InvoiceId { get; set; }
+    public string? InvoiceNumber { get; set; }
+    public string? ClientName { get; set; }
+    public string? RecordedByName { get; set; }
+}
+
+public static class PaymentCsv
+{
+    public static string Build(IEnumerable<PaymentListRow> rows)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Date,Invoice,Client,Method,Type,Reference,Amount,Currency,PHP equivalent,Recorded by");
+        foreach (var r in rows)
+        {
+            sb.AppendLine(string.Join(',', new[]
+            {
+                Cell(r.PaidAt.ToString("yyyy-MM-dd")), Cell(r.InvoiceNumber), Cell(r.ClientName),
+                Cell(PaymentMethodLabels.Normalize(r.Method, r.Provider)), Cell(r.PaymentType), Cell(r.ReferenceNumber),
+                r.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Cell(r.Currency),
+                r.PhpAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), Cell(r.RecordedByName),
+            }));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>RFC 4180 quoting plus a leading-quote guard so spreadsheet formulas (=,+,-,@) from user text are not executed.</summary>
+    public static string Cell(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        if (value[0] is '=' or '+' or '-' or '@') value = "'" + value;
+        return value.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value;
     }
 }
 
