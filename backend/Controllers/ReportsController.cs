@@ -160,6 +160,113 @@ public class ReportsController(
         return ProfitAndLossCalculator.Build(current, previous, from, to, prevFrom, prevTo, currency, subAccountId);
     }
 
+    // ── Balance Sheet ────────────────────────────────────────────────────────
+
+    [HttpGet("balance-sheet")]
+    public async Task<IActionResult> GetBalanceSheet(
+        [FromQuery] DateOnly? asOf = null,
+        [FromQuery] DateOnly? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        return Ok(await BuildBalanceSheetAsync(tenantId, asOf, compareTo, subAccountId, cancellationToken));
+    }
+
+    [HttpGet("balance-sheet/export")]
+    public async Task<IActionResult> ExportBalanceSheet(
+        [FromQuery] DateOnly? asOf = null,
+        [FromQuery] DateOnly? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "excel",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var report = await BuildBalanceSheetAsync(tenantId, asOf, compareTo, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"balance-sheet-{report.AsOf:yyyy-MM-dd}";
+
+        if (string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase))
+            return File(new BalanceSheetDocument(report, tenantName).GeneratePdf(), "application/pdf", stem + ".pdf");
+
+        using var wb = new XLWorkbook();
+        BalanceSheetExport.BuildWorkbook(wb, report, tenantName);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+    }
+
+    private async Task<BalanceSheetResponse> BuildBalanceSheetAsync(
+        Guid tenantId, DateOnly? asOf, DateOnly? compareTo, Guid? subAccountId, CancellationToken cancellationToken)
+    {
+        var tenant = await db.Tenants.Where(t => t.Id == tenantId)
+            .Select(t => new { t.DefaultCurrency, t.Timezone }).FirstOrDefaultAsync(cancellationToken);
+
+        var asOfDate = asOf ?? TodayIn(tenant?.Timezone);
+        var current = await QueryBalancesAsync(tenantId, asOfDate, subAccountId);
+        var comparison = compareTo is { } c ? await QueryBalancesAsync(tenantId, c, subAccountId) : null;
+
+        return BalanceSheetCalculator.Build(
+            current, comparison, asOfDate, compareTo, tenant?.DefaultCurrency ?? "PHP", DateTimeOffset.UtcNow);
+    }
+
+    private static DateOnly TodayIn(string? timezone)
+    {
+        try
+        {
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(timezone) ? "Asia/Manila" : timezone);
+            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTime.UtcNow, tz));
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return DateOnly.FromDateTime(DateTime.UtcNow);
+        }
+    }
+
+    /// <summary>Posted, non-deleted lines with entry_date up to and including the as-of day. Prior* = before the fiscal-year start.</summary>
+    private async Task<IEnumerable<LedgerBalanceRaw>> QueryBalancesAsync(Guid tenantId, DateOnly asOf, Guid? subAccountId)
+    {
+        using var conn = dapperContext.CreateConnection();
+        return await conn.QueryAsync<LedgerBalanceRaw>(
+            """
+            SELECT
+                coa.id           AS AccountId,
+                coa.account_code AS AccountCode,
+                coa.account_name AS AccountName,
+                lower(coa.account_type) AS AccountType,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)), 0)::bigint  AS DebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount)), 0)::bigint AS CreditCentavos,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date <  @FiscalStart)), 0)::bigint AS PriorDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date <  @FiscalStart)), 0)::bigint AS PriorCreditCentavos
+            FROM journal_entry_lines jel
+            JOIN journal_entries je    ON je.id  = jel.journal_entry_id
+            JOIN chart_of_accounts coa ON coa.id = jel.chart_of_account_id
+            WHERE jel.tenant_id  = @TenantId
+              AND je.tenant_id   = @TenantId
+              AND coa.tenant_id  = @TenantId
+              AND je.is_posted   = true
+              AND je.is_deleted  = false
+              AND jel.is_deleted = false
+              AND coa.is_deleted = false
+              AND je.entry_date  < @AsOfExclusive
+              AND (@SubAccountId::uuid IS NULL OR COALESCE(jel.sub_account_id, je.sub_account_id) = @SubAccountId::uuid)
+            GROUP BY coa.id, coa.account_code, coa.account_name, coa.account_type
+            ORDER BY coa.account_code
+            """,
+            new
+            {
+                TenantId = tenantId,
+                AsOfExclusive = asOf.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                FiscalStart = BalanceSheetCalculator.FiscalYearStart(asOf).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                SubAccountId = subAccountId,
+            });
+    }
+
     // ── AR Aging ─────────────────────────────────────────────────────────────
 
     [HttpGet("ar-aging")]

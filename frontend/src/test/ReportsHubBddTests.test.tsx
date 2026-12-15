@@ -202,8 +202,9 @@ describe('CRVA-93 Reports hub', () => {
     mockApi(PL)
     renderHub()
     await screen.findByText('₱60,000.00')
-    expect(screen.getAllByText('Coming soon').length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText('Coming soon').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByRole('link', { name: /AR Aging/ })).toHaveAttribute('href', '/reports/ar-aging')
+    expect(screen.getByRole('link', { name: /Balance Sheet/ })).toHaveAttribute('href', '/reports/balance-sheet')
   })
 })
 

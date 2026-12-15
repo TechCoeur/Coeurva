@@ -58,7 +58,7 @@ interface ReportCard {
 
 const REPORT_CARDS: ReportCard[] = [
   { title: 'Profit & Loss', sub: 'Income, expenses, net income', iconBg: 'var(--info-bg)', stroke: '#0C447C', active: true },
-  { title: 'Balance Sheet', sub: 'Assets, liabilities, equity', iconBg: 'var(--success-bg)', stroke: '#0F5C33' },
+  { title: 'Balance Sheet', sub: 'Assets, liabilities, equity', iconBg: 'var(--success-bg)', stroke: '#0F5C33', to: '/reports/balance-sheet' },
   { title: 'Cash Flow', sub: 'Operating, investing, financing', iconBg: 'var(--warning-bg)', stroke: '#7A4A08' },
   { title: 'BIR Tax Report', sub: 'VAT, income tax summaries', iconBg: 'var(--premium-bg)', stroke: '#3C3489' },
   { title: 'AR Aging', sub: 'Who owes you, by age', iconBg: 'var(--info-bg)', stroke: '#0C447C', to: '/reports/ar-aging' },
