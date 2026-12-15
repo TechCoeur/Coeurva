@@ -116,6 +116,17 @@ builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
 builder.Services.AddScoped<IPaymentVoider, PaymentVoider>();
+
+// CRVA-98 AI Analysis: fails soft (feature reports "not configured") when ANTHROPIC_API_KEY is absent.
+builder.Services.Configure<Coeurva.Api.Services.Ai.AiOptions>(builder.Configuration.GetSection(Coeurva.Api.Services.Ai.AiOptions.Section));
+builder.Services.AddSingleton<Coeurva.Api.Services.Ai.IAiModelClient, Coeurva.Api.Services.Ai.AnthropicAiModelClient>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiDataSource, Coeurva.Api.Services.Ai.AiDataSource>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IDashboardRepositoryAdapter, Coeurva.Api.Services.Ai.DashboardRepositoryAdapter>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiStateStore>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiStateStore>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IFeatureGate>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiToolbox>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiAssistant>();
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddScoped<IEmailSendGuard, EmailSendGuard>();
 builder.Services.AddScoped<IdempotencyFilter>();
