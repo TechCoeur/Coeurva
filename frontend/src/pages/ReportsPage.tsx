@@ -62,6 +62,7 @@ const REPORT_CARDS: ReportCard[] = [
   { title: 'Cash Flow', sub: 'Operating, investing, financing', iconBg: 'var(--warning-bg)', stroke: '#7A4A08', to: '/reports/cash-flow' },
   { title: 'BIR Tax Report', sub: 'VAT, income tax summaries', iconBg: 'var(--premium-bg)', stroke: '#3C3489', to: '/reports/bir' },
   { title: 'AR Aging', sub: 'Who owes you, by age', iconBg: 'var(--info-bg)', stroke: '#0C447C', to: '/reports/ar-aging' },
+  { title: 'AP Aging', sub: 'What you owe, by age', iconBg: 'var(--warning-bg)', stroke: '#7A4A08', to: '/reports/ap-aging' },
   { title: 'Consolidated P&L', sub: 'Per branch and total', iconBg: 'var(--success-bg)', stroke: '#0F5C33', to: '/reports/consolidated/pl' },
 ]
 

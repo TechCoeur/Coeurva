@@ -215,13 +215,8 @@ public class BillsController(DapperContext dapperContext, ITenantContext tenantC
         {
             await conn.ExecuteAsync(
                 "UPDATE bills SET vendor_id = @VendorId, bill_number = @Number, bill_date = @BillDate, due_date = @DueDate, currency = @Currency, fx_rate = @Fx, total_amount = @Total, notes = @Notes, updated_at = now() WHERE id = @Id AND tenant_id = @TenantId", args, tx);
-            await conn.ExecuteAsync("DELETE FROM bill_line_items WHERE bill_id = @Id AND tenant_id = @TenantId", new { Id = id, TenantId = tenantId }, tx);
         }
-        var order = 0;
-        foreach (var l in lines)
-            await conn.ExecuteAsync(
-                "INSERT INTO bill_line_items (id, tenant_id, bill_id, description, account_code, amount, sort_order) VALUES (@Id, @TenantId, @BillId, @Description, @AccountCode, @Amount, @Order)",
-                new { Id = Guid.NewGuid(), TenantId = tenantId, BillId = id, l.Description, l.AccountCode, Amount = Math.Round(l.Amount, 2, MidpointRounding.AwayFromZero), Order = order++ }, tx);
+        await BillLines.ReplaceAsync(conn, tx, tenantId, id, lines);
         return (id, null);
     }
 }
