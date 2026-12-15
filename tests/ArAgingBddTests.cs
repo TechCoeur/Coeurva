@@ -177,14 +177,14 @@ public class ArAgingBddTests
     // ── Authorization ─────────────────────────────────────────────────────────
 
     [Fact]
-    public void ReportsController_IsOwnerOnly_ArAgingEndpointsInheritPolicy()
+    public void ReportsController_IsReportsRead_ArAgingEndpointsInheritPolicy()
     {
-        // ReportsController carries [Authorize(Policy = Policies.OwnerOnly)] at the class level.
+        // ReportsController carries [Authorize(Policy = Policies.ReportsRead)] at the class level (CRVA-93, OQ-R1).
         // All AR aging endpoints inherit this — no weaker per-action override must exist.
         var classAttr = typeof(ReportsController).GetCustomAttribute<AuthorizeAttribute>();
 
         Assert.NotNull(classAttr);
-        Assert.Equal(Policies.OwnerOnly, classAttr.Policy);
+        Assert.Equal(Policies.ReportsRead, classAttr.Policy);
     }
 
     [Fact]

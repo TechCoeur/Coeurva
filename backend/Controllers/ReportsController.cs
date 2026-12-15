@@ -4,6 +4,7 @@ using Coeurva.Api.Data;
 using Coeurva.Api.DTOs.Reports;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
+using QuestPDF.Fluent;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace Coeurva.Api.Controllers;
 
 [ApiController]
 [Route("api/reports")]
-[Authorize(Policy = Policies.OwnerOnly)]
+[Authorize(Policy = Policies.ReportsRead)]
 public class ReportsController(
     AppDbContext db,
     DapperContext dapperContext,
@@ -82,6 +83,278 @@ public class ReportsController(
         return File(ms.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             filename);
+    }
+
+    // ── Profit & Loss (single scope, with previous-period comparison) ─────────
+    //
+    // Decision (CRVA-93): the consolidated endpoint returns a per-sub-account pivot without a comparison
+    // period, so a thin endpoint reusing the same ledger query (QueryPLLinesAsync) builds the statement via the
+    // pure ProfitAndLossCalculator. Period bounds are inclusive on both ends (entry_date >= from AND <= to).
+
+    [HttpGet("profit-and-loss")]
+    public async Task<IActionResult> GetProfitAndLoss(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] DateTimeOffset? compareFrom = null,
+        [FromQuery] DateTimeOffset? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (to < from)
+            return BadRequest(new { error = "'to' must not be before 'from'." });
+
+        var report = await BuildProfitAndLossAsync(tenantId, from, to, compareFrom, compareTo, subAccountId, cancellationToken);
+        return Ok(report);
+    }
+
+    [HttpGet("profit-and-loss/export")]
+    public async Task<IActionResult> ExportProfitAndLoss(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] DateTimeOffset? compareFrom = null,
+        [FromQuery] DateTimeOffset? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "pdf",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (to < from)
+            return BadRequest(new { error = "'to' must not be before 'from'." });
+
+        var report = await BuildProfitAndLossAsync(tenantId, from, to, compareFrom, compareTo, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"profit-and-loss-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}";
+
+        if (string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+        {
+            using var wb = new XLWorkbook();
+            ProfitAndLossExport.BuildWorkbook(wb, report, tenantName);
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+        }
+
+        var pdf = new ProfitAndLossDocument(report, tenantName).GeneratePdf();
+        return File(pdf, "application/pdf", stem + ".pdf");
+    }
+
+    private async Task<ProfitAndLossResponse> BuildProfitAndLossAsync(
+        Guid tenantId, DateTimeOffset from, DateTimeOffset to,
+        DateTimeOffset? compareFrom, DateTimeOffset? compareTo, Guid? subAccountId,
+        CancellationToken cancellationToken)
+    {
+        var (prevFrom, prevTo) = compareFrom is { } cf && compareTo is { } ct
+            ? (cf, ct)
+            : ProfitAndLossCalculator.PreviousPeriod(from, to);
+
+        var currency = await db.Tenants.Where(t => t.Id == tenantId)
+            .Select(t => t.DefaultCurrency).FirstOrDefaultAsync(cancellationToken) ?? "PHP";
+
+        var current = await QueryPLLinesAsync(tenantId, from, to);
+        var previous = await QueryPLLinesAsync(tenantId, prevFrom, prevTo);
+
+        return ProfitAndLossCalculator.Build(current, previous, from, to, prevFrom, prevTo, currency, subAccountId);
+    }
+
+    // ── Balance Sheet ────────────────────────────────────────────────────────
+
+    [HttpGet("balance-sheet")]
+    public async Task<IActionResult> GetBalanceSheet(
+        [FromQuery] DateOnly? asOf = null,
+        [FromQuery] DateOnly? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        return Ok(await BuildBalanceSheetAsync(tenantId, asOf, compareTo, subAccountId, cancellationToken));
+    }
+
+    [HttpGet("balance-sheet/export")]
+    public async Task<IActionResult> ExportBalanceSheet(
+        [FromQuery] DateOnly? asOf = null,
+        [FromQuery] DateOnly? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "excel",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+
+        var report = await BuildBalanceSheetAsync(tenantId, asOf, compareTo, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"balance-sheet-{report.AsOf:yyyy-MM-dd}";
+
+        if (string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase))
+            return File(new BalanceSheetDocument(report, tenantName).GeneratePdf(), "application/pdf", stem + ".pdf");
+
+        using var wb = new XLWorkbook();
+        BalanceSheetExport.BuildWorkbook(wb, report, tenantName);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+    }
+
+    private async Task<BalanceSheetResponse> BuildBalanceSheetAsync(
+        Guid tenantId, DateOnly? asOf, DateOnly? compareTo, Guid? subAccountId, CancellationToken cancellationToken)
+    {
+        var tenant = await db.Tenants.Where(t => t.Id == tenantId)
+            .Select(t => new { t.DefaultCurrency, t.Timezone }).FirstOrDefaultAsync(cancellationToken);
+
+        var asOfDate = asOf ?? TodayIn(tenant?.Timezone);
+        var current = await QueryBalancesAsync(tenantId, asOfDate, subAccountId);
+        var comparison = compareTo is { } c ? await QueryBalancesAsync(tenantId, c, subAccountId) : null;
+
+        return BalanceSheetCalculator.Build(
+            current, comparison, asOfDate, compareTo, tenant?.DefaultCurrency ?? "PHP", DateTimeOffset.UtcNow);
+    }
+
+    private static DateOnly TodayIn(string? timezone)
+    {
+        try
+        {
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(string.IsNullOrWhiteSpace(timezone) ? "Asia/Manila" : timezone);
+            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTime.UtcNow, tz));
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return DateOnly.FromDateTime(DateTime.UtcNow);
+        }
+    }
+
+    /// <summary>Posted, non-deleted lines with entry_date up to and including the as-of day. Prior* = before the fiscal-year start.</summary>
+    private async Task<IEnumerable<LedgerBalanceRaw>> QueryBalancesAsync(Guid tenantId, DateOnly asOf, Guid? subAccountId)
+    {
+        using var conn = dapperContext.CreateConnection();
+        return await conn.QueryAsync<LedgerBalanceRaw>(
+            """
+            SELECT
+                coa.id           AS AccountId,
+                coa.account_code AS AccountCode,
+                coa.account_name AS AccountName,
+                lower(coa.account_type) AS AccountType,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)), 0)::bigint  AS DebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount)), 0)::bigint AS CreditCentavos,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date <  @FiscalStart)), 0)::bigint AS PriorDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date <  @FiscalStart)), 0)::bigint AS PriorCreditCentavos
+            FROM journal_entry_lines jel
+            JOIN journal_entries je    ON je.id  = jel.journal_entry_id
+            JOIN chart_of_accounts coa ON coa.id = COALESCE(jel.chart_of_account_id, jel.account_id)
+            WHERE jel.tenant_id  = @TenantId
+              AND je.tenant_id   = @TenantId
+              AND coa.tenant_id  = @TenantId
+              AND je.is_posted   = true
+              AND je.is_deleted  = false
+              AND jel.is_deleted = false
+              AND coa.is_deleted = false
+              AND je.entry_date  < @AsOfExclusive
+              AND (@SubAccountId::uuid IS NULL OR COALESCE(jel.sub_account_id, je.sub_account_id) = @SubAccountId::uuid)
+            GROUP BY coa.id, coa.account_code, coa.account_name, coa.account_type
+            ORDER BY coa.account_code
+            """,
+            new
+            {
+                TenantId = tenantId,
+                AsOfExclusive = asOf.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                FiscalStart = BalanceSheetCalculator.FiscalYearStart(asOf).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                SubAccountId = subAccountId,
+            });
+    }
+
+    // ── Cash Flow ────────────────────────────────────────────────────────────
+
+    [HttpGet("cash-flow")]
+    public async Task<IActionResult> GetCashFlow(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (from > to)
+            return UnprocessableEntity(new { error = "'from' must not be after 'to'." });
+
+        return Ok(await BuildCashFlowAsync(tenantId, from, to, subAccountId, cancellationToken));
+    }
+
+    [HttpGet("cash-flow/export")]
+    public async Task<IActionResult> ExportCashFlow(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "excel",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (from > to)
+            return UnprocessableEntity(new { error = "'from' must not be after 'to'." });
+
+        var report = await BuildCashFlowAsync(tenantId, from, to, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"cash-flow-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}";
+
+        if (string.Equals(format, "pdf", StringComparison.OrdinalIgnoreCase))
+            return File(new CashFlowDocument(report, tenantName).GeneratePdf(), "application/pdf", stem + ".pdf");
+
+        using var wb = new XLWorkbook();
+        CashFlowExport.BuildWorkbook(wb, report, tenantName);
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return File(ms.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+    }
+
+    private async Task<CashFlowResponse> BuildCashFlowAsync(
+        Guid tenantId, DateOnly from, DateOnly to, Guid? subAccountId, CancellationToken cancellationToken)
+    {
+        var currency = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.DefaultCurrency)
+            .FirstOrDefaultAsync(cancellationToken) ?? "PHP";
+
+        using var conn = dapperContext.CreateConnection();
+        var rows = await conn.QueryAsync<CashFlowRaw>(
+            """
+            SELECT
+                coa.id           AS AccountId,
+                coa.account_code AS AccountCode,
+                coa.account_name AS AccountName,
+                lower(coa.account_type) AS AccountType,
+                coa.cash_flow_category  AS Category,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date <  @From)), 0)::bigint AS OpeningDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date <  @From)), 0)::bigint AS OpeningCreditCentavos,
+                COALESCE(ROUND(SUM(jel.debit  * 100 + jel.debit_amount)  FILTER (WHERE je.entry_date >= @From)), 0)::bigint AS MovementDebitCentavos,
+                COALESCE(ROUND(SUM(jel.credit * 100 + jel.credit_amount) FILTER (WHERE je.entry_date >= @From)), 0)::bigint AS MovementCreditCentavos
+            FROM journal_entry_lines jel
+            JOIN journal_entries je    ON je.id  = jel.journal_entry_id
+            JOIN chart_of_accounts coa ON coa.id = COALESCE(jel.chart_of_account_id, jel.account_id)
+            WHERE jel.tenant_id  = @TenantId
+              AND je.tenant_id   = @TenantId
+              AND coa.tenant_id  = @TenantId
+              AND je.is_posted   = true
+              AND je.is_deleted  = false
+              AND jel.is_deleted = false
+              AND coa.is_deleted = false
+              AND je.entry_date  < @ToExclusive
+              AND (@SubAccountId::uuid IS NULL OR COALESCE(jel.sub_account_id, je.sub_account_id) = @SubAccountId::uuid)
+            GROUP BY coa.id, coa.account_code, coa.account_name, coa.account_type, coa.cash_flow_category
+            ORDER BY coa.account_code
+            """,
+            new
+            {
+                TenantId = tenantId,
+                From = from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                ToExclusive = to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                SubAccountId = subAccountId,
+            });
+
+        return CashFlowCalculator.Build(rows, from, to, currency, DateTimeOffset.UtcNow);
     }
 
     // ── AR Aging ─────────────────────────────────────────────────────────────
@@ -241,6 +514,8 @@ public class ReportsController(
             filename);
     }
 
+    // Sends email to clients — stays owner-only even though report reads are open to Accountant/Viewer.
+    [Authorize(Policy = Policies.OwnerOnly)]
     [HttpPost("ar-aging/remind")]
     public async Task<IActionResult> SendReminders(
         [FromBody] BulkRemindRequest request,
@@ -315,39 +590,8 @@ public class ReportsController(
 
     // ── Consolidated P&L ─────────────────────────────────────────────────────
 
-    private async Task<IEnumerable<PlLineRaw>> QueryPLLinesAsync(Guid tenantId, DateTimeOffset from, DateTimeOffset to)
-    {
-        using var conn = dapperContext.CreateConnection();
-        return await conn.QueryAsync<PlLineRaw>(
-            """
-            SELECT
-                COALESCE(jel.sub_account_id, je.sub_account_id) AS SubAccountId,
-                coa.account_code     AS AccountCode,
-                coa.account_name     AS AccountName,
-                CASE lower(coa.account_type)
-                    WHEN 'revenue' THEN 'Revenue'
-                    WHEN 'cogs'    THEN 'COGS'
-                    WHEN 'expense' THEN 'Expense'
-                END AS AccountType,
-                -- Ledger-posted lines (auto-journal, FX) store centavos in debit_amount/credit_amount and leave the
-                -- legacy debit/credit (pesos) at 0, so both are summed, in pesos.
-                SUM(jel.debit  + jel.debit_amount  / 100.0) AS TotalDebit,
-                SUM(jel.credit + jel.credit_amount / 100.0) AS TotalCredit
-            FROM journal_entry_lines jel
-            JOIN journal_entries je  ON je.id  = jel.journal_entry_id
-            JOIN chart_of_accounts coa ON coa.id = jel.chart_of_account_id
-            WHERE jel.tenant_id   = @TenantId
-              AND jel.is_deleted  = false
-              AND je.is_deleted   = false
-              AND coa.is_deleted  = false
-              AND je.entry_date  >= @From
-              AND je.entry_date  <= @To
-              AND lower(coa.account_type) IN ('revenue', 'cogs', 'expense')
-            GROUP BY COALESCE(jel.sub_account_id, je.sub_account_id), coa.account_code, coa.account_name, coa.account_type
-            ORDER BY coa.account_code
-            """,
-            new { TenantId = tenantId, From = from, To = to });
-    }
+    private Task<IEnumerable<PlLineRaw>> QueryPLLinesAsync(Guid tenantId, DateTimeOffset from, DateTimeOffset to) =>
+        ReportQueries.QueryPlLinesAsync(dapperContext, tenantId, from, to);
 
     /// <summary>
     /// P&amp;L lines that originate from foreign-currency invoices (journal entry → invoice), with the

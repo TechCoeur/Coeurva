@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1330" width="1100" height="1330" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs>
+<rect width="1100" height="1330" fill="#fff"/>
+<text x="30" y="38" font-size="22" font-weight="700" fill="#1C2A4A">Coeurva Support Portal — Process Flow</text>
+<text x="30" y="58" font-size="12.5" fill="#64748B">Sign-in with mandatory MFA → role-aware portal → server-side enforcement on every API call</text>
+<rect x="20" y="75" width="1060" height="590" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="6 4"/>
+<text x="34" y="97" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1">1 · SIGN-IN &amp; MFA</text>
+<rect x="60" y="115" width="200" height="50" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="160.0" y="137.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">Visit /admin/*</text>
+<text x="160.0" y="153.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">(any portal URL)</text>
+<polygon points="430,95.0 530.0,140 430,185.0 330.0,140" fill="#FFF7E0" stroke="#B7791F" stroke-width="1.5"/>
+<text x="430" y="137.5" text-anchor="middle" font-size="12" fill="#6B4A0F">Signed in as admin</text>
+<text x="430" y="152.5" text-anchor="middle" font-size="12" fill="#6B4A0F">with MFA (aal2)?</text>
+<rect x="60" y="215" width="200" height="50" rx="10" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.5"/>
+<text x="160.0" y="237.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">/admin/login</text>
+<text x="160.0" y="253.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">email + password</text>
+<polygon points="430,255.0 540.0,300 430,345.0 320.0,300" fill="#FFF7E0" stroke="#B7791F" stroke-width="1.5"/>
+<text x="430" y="297.5" text-anchor="middle" font-size="12" fill="#6B4A0F">Supabase accepts</text>
+<text x="430" y="312.5" text-anchor="middle" font-size="12" fill="#6B4A0F">credentials?</text>
+<rect x="700" y="255" width="300" height="44" rx="10" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="850.0" y="274.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">Show error, stay on login</text>
+<text x="850.0" y="290.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">(generic message)</text>
+<polygon points="430,385.0 540.0,430 430,475.0 320.0,430" fill="#FFF7E0" stroke="#B7791F" stroke-width="1.5"/>
+<text x="430" y="427.5" text-anchor="middle" font-size="12" fill="#6B4A0F">Token has</text>
+<text x="430" y="442.5" text-anchor="middle" font-size="12" fill="#6B4A0F">techcoeur_admin?</text>
+<rect x="700" y="385" width="300" height="44" rx="10" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="850.0" y="404.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">Sign out · "Access denied"</text>
+<text x="850.0" y="420.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">(tenant users cannot enter)</text>
+<rect x="310" y="500" width="240" height="50" rx="10" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.5"/>
+<text x="430.0" y="522.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">Session is aal1</text>
+<text x="430.0" y="538.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">→ redirect to /admin/mfa</text>
+<polygon points="430,558.0 545.0,600 430,642.0 315.0,600" fill="#FFF7E0" stroke="#B7791F" stroke-width="1.5"/>
+<text x="430" y="597.5" text-anchor="middle" font-size="12" fill="#6B4A0F">Verified TOTP</text>
+<text x="430" y="612.5" text-anchor="middle" font-size="12" fill="#6B4A0F">factor exists?</text>
+<rect x="60" y="560" width="220" height="80" rx="10" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5"/>
+<text x="170.0" y="589.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">ENROLL (first login)</text>
+<text x="170.0" y="605.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">Scan QR in authenticator</text>
+<text x="170.0" y="621.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">app, enter 6-digit code</text>
+<rect x="640" y="560" width="220" height="80" rx="10" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5"/>
+<text x="750.0" y="589.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">VERIFY (every login)</text>
+<text x="750.0" y="605.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">Enter 6-digit code</text>
+<text x="750.0" y="621.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="400">from authenticator app</text>
+<path d="M260,140 L330,140" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+
+
+
+<path d="M260,240 L320,240 L320,300" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M540,300 L700,277" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="600" y="282" font-size="11.5" fill="#334155" font-weight="600">no</text>
+<path d="M430,345 L430,385" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="440" y="370" font-size="11.5" fill="#334155" font-weight="600">yes</text>
+<path d="M540,430 L700,407" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="600" y="413" font-size="11.5" fill="#334155" font-weight="600">no</text>
+<path d="M430,475 L430,500" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="440" y="490" font-size="11.5" fill="#334155" font-weight="600">yes</text>
+<path d="M430,550 L430,558" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M315,600 L280,600" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="284" y="590" font-size="11.5" fill="#334155" font-weight="600">no</text>
+<path d="M545,600 L640,600" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="580" y="590" font-size="11.5" fill="#334155" font-weight="600">yes</text>
+<path d="M160,265 L160,300 L320,300" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M170,640 L170,690" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M750,640 L750,690" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<text x="300" y="652" font-size="11.5" fill="#334155" font-weight="600">wrong code → retry</text>
+<rect x="20" y="690" width="1060" height="300" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="6 4"/>
+<text x="34" y="712" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1">2 · INSIDE THE PORTAL (aal2 session)</text>
+<rect x="60" y="715" width="980" height="40" rx="10" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/>
+<text x="550.0" y="740.0" text-anchor="middle" font-size="13" fill="#14532D" font-weight="700">Code verified → session upgraded to aal2 → /admin/dashboard · Idle 15 min or "Sign out" → back to /admin/login</text>
+<rect x="60" y="790" width="180" height="60" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="150.0" y="825.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">Dashboard</text>
+<text x="150" y="872" text-anchor="middle" font-size="11" fill="#475569">KPIs · plans ·</text>
+<text x="150" y="886" text-anchor="middle" font-size="11" fill="#475569">recent errors</text>
+<path d="M150,755 L150,790" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="250" y="790" width="180" height="60" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="340.0" y="825.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">Coeurva Tenants</text>
+<text x="340" y="872" text-anchor="middle" font-size="11" fill="#475569">search → tenant profile</text>
+<text x="340" y="886" text-anchor="middle" font-size="11" fill="#475569">plan · suspend · activity</text>
+<path d="M340,755 L340,790" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="440" y="790" width="180" height="60" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="530.0" y="825.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">Onboarding Tickets</text>
+<text x="530" y="872" text-anchor="middle" font-size="11" fill="#475569">pending · cancelled</text>
+<text x="530" y="886" text-anchor="middle" font-size="11" fill="#475569">ticket detail</text>
+<path d="M530,755 L530,790" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="630" y="790" width="180" height="60" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="720.0" y="825.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">System Health</text>
+<text x="720" y="872" text-anchor="middle" font-size="11" fill="#475569">infrastructure ·</text>
+<text x="720" y="886" text-anchor="middle" font-size="11" fill="#475569">jobs · DB</text>
+<path d="M720,755 L720,790" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="820" y="790" width="180" height="60" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="910.0" y="817.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="700">Portal Users</text>
+<text x="910.0" y="833.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">(Portal Admin only)</text>
+<text x="910" y="872" text-anchor="middle" font-size="11" fill="#475569">invite · resend ·</text>
+<text x="910" y="886" text-anchor="middle" font-size="11" fill="#475569">suspend · reinstate</text>
+<path d="M910,755 L910,790" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="60" y="910" width="490" height="50" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+<text x="305.0" y="932.0" text-anchor="middle" font-size="13" fill="#334155" font-weight="400">Error Log · Activity Log  →  "Not available yet" page</text>
+<text x="305.0" y="948.0" text-anchor="middle" font-size="13" fill="#334155" font-weight="400">(no longer silently shows the dashboard)</text>
+<rect x="590" y="910" width="450" height="50" rx="10" fill="#F1F5F9" stroke="#94A3B8" stroke-width="1.5"/>
+<text x="815.0" y="932.0" text-anchor="middle" font-size="13" fill="#334155" font-weight="400">Unknown /admin/* URL → redirected to dashboard</text>
+<text x="815.0" y="948.0" text-anchor="middle" font-size="13" fill="#334155" font-weight="400">Portal Users nav hidden for Support Agents</text>
+<rect x="20" y="1010" width="1060" height="290" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-dasharray="6 4"/>
+<text x="34" y="1032" font-size="12" font-weight="700" fill="#64748B" letter-spacing="1">3 · EVERY API CALL — SERVER-SIDE ENFORCEMENT</text>
+<rect x="50" y="1050" width="180" height="70" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="140.0" y="1074.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">Bearer JWT</text>
+<text x="140.0" y="1090.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">validated</text>
+<text x="140.0" y="1106.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">(Supabase JWKS)</text>
+<rect x="250" y="1050" width="180" height="70" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="340.0" y="1074.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">AdminOnly policy</text>
+<text x="340.0" y="1090.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">techcoeur_admin</text>
+<text x="340.0" y="1106.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">+ aal2 (MFA)</text>
+<rect x="450" y="1050" width="180" height="70" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="540.0" y="1074.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">Active-guard</text>
+<text x="540.0" y="1090.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">admin_users.</text>
+<text x="540.0" y="1106.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">is_active</text>
+<rect x="650" y="1050" width="180" height="70" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="740.0" y="1074.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">Controller</text>
+<text x="740.0" y="1090.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">role check on</text>
+<text x="740.0" y="1106.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">mutations (admin)</text>
+<rect x="850" y="1050" width="180" height="70" rx="10" fill="#EEF2FF" stroke="#3B4C8A" stroke-width="1.5"/>
+<text x="940.0" y="1074.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">Audit log</text>
+<text x="940.0" y="1090.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">entry written</text>
+<text x="940.0" y="1106.0" text-anchor="middle" font-size="13" fill="#1C2A4A" font-weight="400">(who/what/when)</text>
+<path d="M230,1085 L250,1085" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M430,1085 L450,1085" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M630,1085 L650,1085" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<path d="M830,1085 L850,1085" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/>
+<rect x="250" y="1160" width="180" height="56" rx="10" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="340.0" y="1185.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">403 mfa_required</text>
+<text x="340.0" y="1201.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">→ portal sends to /admin/mfa</text>
+<path d="M340,1120 L340,1160" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)" stroke-dasharray="5 4"/>
+<text x="350" y="1145" font-size="11.5" fill="#334155" font-weight="600">aal1</text>
+<rect x="450" y="1160" width="180" height="56" rx="10" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="540.0" y="1185.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">403 Portal access</text>
+<text x="540.0" y="1201.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">suspended</text>
+<path d="M540,1120 L540,1160" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)" stroke-dasharray="5 4"/>
+<text x="550" y="1145" font-size="11.5" fill="#334155" font-weight="600">suspended</text>
+<rect x="50" y="1160" width="160" height="56" rx="10" fill="#FEE2E2" stroke="#B91C1C" stroke-width="1.5"/>
+<text x="130.0" y="1185.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">401 Unauthorized</text>
+<text x="130.0" y="1201.0" text-anchor="middle" font-size="13" fill="#7F1D1D" font-weight="400">(bad / expired token)</text>
+<path d="M130,1120 L130,1160" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)" stroke-dasharray="5 4"/>
+<text x="40" y="1255" font-size="12" fill="#475569">Hardening: no-store caching + nosniff/DENY/no-referrer headers on admin API · constant-time admin API-key check · JWT/Authorization values no longer logged · tokens never reach the page URL.</text>
+<text x="40" y="1275" font-size="12" fill="#475569">Setup requirement: enable TOTP in Supabase → Authentication → MFA, and keep ADMIN_REQUIRE_MFA unset (defaults to true) in production.</text>
+<path d="M430,185 L430,192 L160,192 L160,215" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/><text x="175" y="186" font-size="11.5" fill="#334155" font-weight="600">no / not yet → sign in</text><path d="M530,140 L1062,140 L1062,735 L1040,735" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#a)"/><text x="545" y="132" font-size="11.5" fill="#334155" font-weight="600">yes → straight to the portal</text></svg>

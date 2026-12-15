@@ -2252,3 +2252,39 @@ body {
 }
 .tp-chain-row--broken .tp-chain-row-icon { color: #b91c1c; }
 .tp-chain-row--broken .tp-chain-row-msg { color: #b91c1c; }
+
+/* ── Support Portal: MFA, responsive shell, empty states ─────────────────── */
+.admin-mfa-steps { margin: 20px 0 0; padding-left: 20px; font-size: 13px; color: var(--dark); line-height: 1.5; }
+.admin-mfa-steps li + li { margin-top: 14px; }
+.admin-mfa-qr { display: block; margin: 12px auto 4px; border: 1px solid var(--border); border-radius: 8px; padding: 6px; background: #fff; }
+.admin-mfa-secret { font-size: 12px; color: var(--muted); text-align: center; }
+.admin-mfa-secret summary { cursor: pointer; }
+.admin-mfa-secret code { display: block; margin-top: 6px; padding: 8px; background: #F4F6FB; border-radius: 6px; word-break: break-all; user-select: all; }
+.admin-mfa-code { text-align: center; font-size: 22px; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; }
+.admin-link-button { background: none; border: 0; padding: 0; color: var(--navy); font: inherit; font-weight: 600; cursor: pointer; }
+.admin-link-button:hover { text-decoration: underline; }
+
+.admin-topbar { gap: 12px; }
+.admin-topbar-title { font-size: 15px; font-weight: 600; color: var(--dark); margin: 0; flex: 1; }
+.admin-topbar-secure { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #166534; background: #DCFCE7; border-radius: 999px; padding: 4px 10px; }
+.admin-menu-button { display: none; background: none; border: 0; padding: 6px; color: var(--dark); cursor: pointer; border-radius: 6px; }
+.admin-menu-button:hover { background: #F4F6FB; }
+.admin-backdrop { display: none; }
+
+.admin-empty-state { max-width: 460px; margin: 72px auto; text-align: center; }
+.admin-empty-title { font-size: 20px; font-weight: 600; color: var(--dark); margin: 0 0 8px; }
+.admin-empty-text { font-size: 13px; color: var(--muted); margin: 0 0 20px; }
+.admin-empty-link { font-size: 13px; font-weight: 600; color: var(--navy); text-decoration: none; }
+
+@media (max-width: 900px) {
+  .admin-sidebar { transform: translateX(-100%); transition: transform 0.2s ease; }
+  .admin-shell--nav-open .admin-sidebar { transform: none; box-shadow: 0 0 40px rgba(0,0,0,0.3); }
+  .admin-backdrop { display: block; position: fixed; inset: 0; background: rgba(15,23,42,0.45); z-index: 90; }
+  .admin-main { margin-left: 0; min-width: 0; }
+  .admin-menu-button { display: inline-flex; }
+  .admin-content { padding: 16px; overflow-x: auto; }
+  .admin-topbar { padding: 0 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-sidebar { transition: none; }
+}

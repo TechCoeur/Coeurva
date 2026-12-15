@@ -34,6 +34,8 @@ const { mockGetSession, mockUseTenant } = vi.hoisted(() => ({
   mockUseTenant:  vi.fn(),
 }))
 
+vi.mock('../components/settings/TaxProfileCard', () => ({ TaxProfileCard: () => null }))
+vi.mock('../hooks/usePermissions', () => ({ usePermissions: () => ({ can: () => false, role: 'owner' }) }))
 vi.mock('../lib/supabase', () => ({
   supabase: { auth: { getSession: mockGetSession } },
 }))

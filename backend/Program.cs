@@ -115,6 +115,22 @@ builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
+builder.Services.AddScoped<IPaymentVoider, PaymentVoider>();
+builder.Services.AddScoped<IAdminActivityLogger, AdminActivityLogger>();
+builder.Services.AddScoped<AdminActivityFilter>();
+builder.Services.AddScoped<Coeurva.Api.Services.Bills.IBillService, Coeurva.Api.Services.Bills.BillService>();
+
+// CRVA-98 AI Analysis: fails soft (feature reports "not configured") when ANTHROPIC_API_KEY is absent.
+builder.Services.Configure<Coeurva.Api.Services.Ai.AiOptions>(builder.Configuration.GetSection(Coeurva.Api.Services.Ai.AiOptions.Section));
+builder.Services.AddSingleton<Coeurva.Api.Services.Ai.IAiModelClient, Coeurva.Api.Services.Ai.AnthropicAiModelClient>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiDataSource, Coeurva.Api.Services.Ai.AiDataSource>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IDashboardRepositoryAdapter, Coeurva.Api.Services.Ai.DashboardRepositoryAdapter>();
+builder.Services.AddScoped<Coeurva.Api.Services.Billing.IBillingStore, Coeurva.Api.Services.Billing.BillingStore>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiStateStore>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiStateStore>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.IFeatureGate>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiToolbox>();
+builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiAssistant>();
 builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 builder.Services.AddScoped<IEmailSendGuard, EmailSendGuard>();
 builder.Services.AddScoped<IdempotencyFilter>();
@@ -211,25 +227,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
-            OnMessageReceived = ctx =>
-            {
-                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                var auth = ctx.Request.Headers.Authorization.ToString();
-                log.LogWarning("JWT OnMessageReceived: Authorization = {Auth}",
-                    string.IsNullOrEmpty(auth) ? "(missing)" : auth[..Math.Min(30, auth.Length)] + "…");
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = ctx =>
-            {
-                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                var sub = ctx.Principal?.FindFirst("sub")?.Value ?? "(no sub claim)";
-                log.LogWarning("JWT OnTokenValidated: sub = {Sub}", sub);
-                return Task.CompletedTask;
-            },
             OnAuthenticationFailed = ctx =>
             {
                 var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                log.LogError(ctx.Exception, "JWT authentication failed: {Message}", ctx.Exception.Message);
+                // Warning, not Error: expired/invalid tokens are routine client behaviour.
+                // Never log the token or Authorization header itself.
+                log.LogWarning("JWT authentication failed: {Message}", ctx.Exception.Message);
                 return Task.CompletedTask;
             },
             OnForbidden = ctx =>
@@ -241,10 +244,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (ctx.Request.Path.StartsWithSegments("/api/admin"))
                 {
                     ctx.Response.ContentType = "application/json";
+                    // Distinguish "admin without MFA" so the portal can send the agent to the MFA step.
+                    var needsMfa = AdminRequirementHandler.HasAdminFlag(ctx.HttpContext.User)
+                                   && !AdminRequirementHandler.HasVerifiedMfa(ctx.HttpContext.User);
                     var adminBody = System.Text.Json.JsonSerializer.Serialize(new
                     {
                         error  = "Forbidden",
-                        detail = "Admin access required"
+                        detail = needsMfa ? "mfa_required" : "Admin access required"
                     });
                     return ctx.Response.WriteAsync(adminBody);
                 }
@@ -269,10 +275,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.StaffOrAbove,    p => p.AddRequirements(new RoleRequirement(Role.Staff)));
     options.AddPolicy(Policies.ViewerOrAbove,   p => p.AddRequirements(new RoleRequirement(Role.Viewer)));
     options.AddPolicy(Policies.FinanceAccess,   p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
+    options.AddPolicy(Policies.ReportsRead,     p => p.AddRequirements(new AnyOfRolesRequirement(Role.Owner, Role.Accountant, Role.Viewer)));
     options.AddPolicy(Policies.AdminOnly,       p => p.AddRequirements(new AdminRequirement()));
 });
 
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, AnyOfRolesRequirementHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AdminRequirementHandler>();
 
 // Integration-test hosts boot the whole app against a shared database. Background workers there only contend for
@@ -324,6 +332,23 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+
+// Baseline security headers on every response; admin API responses are never cached
+// (they contain cross-tenant data and must not linger in browser or proxy caches).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var h = ctx.Response.Headers;
+        h["X-Content-Type-Options"] = "nosniff";
+        h["X-Frame-Options"] = "DENY";
+        h["Referrer-Policy"] = "no-referrer";
+        if (ctx.Request.Path.StartsWithSegments("/api/admin"))
+            h["Cache-Control"] = "no-store";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseSerilogRequestLogging(opts =>
 {
     opts.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";

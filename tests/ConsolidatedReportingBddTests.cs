@@ -168,20 +168,19 @@ public class ConsolidatedReportingBddTests
     [Fact]
     public void Scenario2_ReportsController_IsOwnerOnly()
     {
-        // Then: only owners can trigger an export — class carries OwnerOnly policy
+        // Then: reports are read-gated by ReportsRead (Owner/Accountant/Viewer, not Staff — OQ-R1, CRVA-93)
         var attr = typeof(ReportsController).GetCustomAttribute<AuthorizeAttribute>();
 
         Assert.NotNull(attr);
-        Assert.Equal(Policies.OwnerOnly, attr.Policy);
+        Assert.Equal(Policies.ReportsRead, attr.Policy);
     }
 
     [Fact]
     public void Scenario2_ExportAction_DoesNotDowngradePolicy()
     {
-        // Then: the export endpoint does not carry a weaker policy than OwnerOnly
+        // Then: no action carries a policy that lets Staff in (ReportsRead is the intended floor)
         var weakerPolicies = new HashSet<string?>
         {
-            Policies.AccountantOrAbove,
             Policies.StaffOrAbove,
             Policies.ViewerOrAbove,
         };
@@ -194,7 +193,7 @@ public class ConsolidatedReportingBddTests
 
         Assert.True(
             violations.Count == 0,
-            "A ReportsController action carries a weaker policy than OwnerOnly.");
+            "A ReportsController action carries a weaker policy than ReportsRead.");
     }
 
     // ── Pivot unit tests ──────────────────────────────────────────────────────

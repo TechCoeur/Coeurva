@@ -11,7 +11,7 @@ public interface IChartOfAccountRepository
     Task<IEnumerable<ChartOfAccount>> GetAllAsync(Guid tenantId, bool includeDeleted = false, CancellationToken cancellationToken = default);
     Task<IEnumerable<CoaListItem>> GetListAsync(Guid tenantId, string? type = null, bool? isActive = null, Guid? subAccountId = null, CancellationToken cancellationToken = default);
     Task<ChartOfAccount?> GetByIdAsync(Guid id, Guid tenantId, CancellationToken cancellationToken = default);
-    Task<ChartOfAccount?> UpdateAsync(Guid id, Guid tenantId, string? accountCode, string? accountName, bool? isActive, string? taxTreatment, CancellationToken cancellationToken = default);
+    Task<ChartOfAccount?> UpdateAsync(Guid id, Guid tenantId, string? accountCode, string? accountName, bool? isActive, string? taxTreatment, CancellationToken cancellationToken = default, string? cashFlowCategory = null, bool clearCashFlowCategory = false);
     Task<bool> HasJournalLinesAsync(Guid id, CancellationToken cancellationToken = default);
     Task SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
@@ -25,6 +25,7 @@ public record CoaListItem(
     bool IsSystem,
     bool IsActive,
     string TaxTreatment,
+    string? CashFlowCategory,
     bool HasTransactions,
     DateTime CreatedAt);
 
@@ -40,11 +41,11 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
             """
             INSERT INTO chart_of_accounts
                 (id, tenant_id, sub_account_id, account_code, account_name, account_type,
-                 parent_id, is_system, is_active, tax_treatment,
+                 parent_id, is_system, is_active, tax_treatment, cash_flow_category,
                  is_deleted, created_at, updated_at)
             VALUES
                 (@Id, @TenantId, @SubAccountId, @AccountCode, @AccountName, @AccountType,
-                 @ParentId, @IsSystem, @IsActive, @TaxTreatment,
+                 @ParentId, @IsSystem, @IsActive, @TaxTreatment, @CashFlowCategory,
                  false, @CreatedAt, @UpdatedAt)
             """,
             new
@@ -59,6 +60,7 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
                 account.IsSystem,
                 account.IsActive,
                 account.TaxTreatment,
+                account.CashFlowCategory,
                 CreatedAt = account.CreatedAt == default ? DateTime.UtcNow : account.CreatedAt,
                 UpdatedAt = DateTime.UtcNow
             });
@@ -122,6 +124,7 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
                 coa.is_system,
                 coa.is_active,
                 coa.tax_treatment,
+                coa.cash_flow_category,
                 EXISTS(
                     SELECT 1 FROM journal_entry_lines jel
                     WHERE jel.account_id = coa.id
@@ -156,7 +159,9 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
         string? accountName,
         bool? isActive,
         string? taxTreatment,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? cashFlowCategory = null,
+        bool clearCashFlowCategory = false)
     {
         using var connection = dapperContext.CreateConnection();
 
@@ -166,6 +171,8 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
         if (accountName is not null) setClauses.Add("account_name = @AccountName");
         if (isActive.HasValue) setClauses.Add("is_active = @IsActive");
         if (taxTreatment is not null) setClauses.Add("tax_treatment = @TaxTreatment");
+        if (cashFlowCategory is not null) setClauses.Add("cash_flow_category = @CashFlowCategory");
+        else if (clearCashFlowCategory) setClauses.Add("cash_flow_category = NULL");
 
         var sql = $"""
             UPDATE chart_of_accounts
@@ -182,6 +189,7 @@ public class ChartOfAccountRepository(DapperContext dapperContext, ITenantContex
             AccountName = accountName,
             IsActive = isActive,
             TaxTreatment = taxTreatment,
+            CashFlowCategory = cashFlowCategory,
             UpdatedAt = DateTime.UtcNow
         });
     }

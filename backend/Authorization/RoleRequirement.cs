@@ -22,3 +22,25 @@ public class RoleRequirementHandler : AuthorizationHandler<RoleRequirement>
         return Task.CompletedTask;
     }
 }
+
+/// <summary>Succeeds only when the caller holds one of an explicit set of roles (not a minimum rank).</summary>
+public record AnyOfRolesRequirement(params Role[] Roles) : IAuthorizationRequirement;
+
+public class AnyOfRolesRequirementHandler : AuthorizationHandler<AnyOfRolesRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        AnyOfRolesRequirement requirement)
+    {
+        var roleClaim = context.User.FindFirst(CoeurvaClaimTypes.TenantRole)?.Value;
+
+        if (roleClaim is not null
+            && Enum.TryParse<Role>(roleClaim, out var userRole)
+            && requirement.Roles.Contains(userRole))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}

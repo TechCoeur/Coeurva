@@ -186,6 +186,14 @@ test.describe('Admin login page', () => {
 
 // ── 3. Authenticated — shared setup ───────────────────────────────────────
 
+const ME_ADMIN = {
+  id: 'admin-test-id',
+  fullName: 'Test Agent',
+  email: 'agent@techcoeur.com',
+  portalRole: 'admin',
+  mfaVerified: true,
+}
+
 test.describe('Admin portal — authenticated', () => {
   test.beforeEach(async ({ page }) => {
     await mockAdminSession(page)
@@ -223,11 +231,16 @@ test.describe('Admin portal — authenticated', () => {
       await page.route(ADMIN_API, route =>
         route.fulfill({ status: 200, json: DASHBOARD_MOCK })
       )
+      // Registered last, so it wins over the catch-all above.
+      await page.route('**/api/admin/me', route =>
+        route.fulfill({ status: 200, json: ME_ADMIN })
+      )
       await page.goto('/admin/dashboard')
     })
 
-    test('shows topbar label', async ({ page }) => {
-      await expect(page.locator('.admin-topbar-label')).toHaveText('TechCoeur Support Portal')
+    test('shows the current page title and MFA badge in the topbar', async ({ page }) => {
+      await expect(page.locator('.admin-topbar-title')).toHaveText('Dashboard')
+      await expect(page.locator('.admin-topbar-secure')).toContainText('MFA verified')
     })
 
     test('renders all nav items', async ({ page }) => {
@@ -242,7 +255,18 @@ test.describe('Admin portal — authenticated', () => {
 
     test('shows agent identity in sidebar', async ({ page }) => {
       await expect(page.locator('.admin-agent-name')).toBeVisible()
+      await expect(page.locator('.admin-role-badge')).toHaveText('Portal Admin')
+    })
+
+    test('hides Portal Users from support agents', async ({ page }) => {
+      await page.route('**/api/admin/me', route =>
+        route.fulfill({ status: 200, json: { ...ME_ADMIN, portalRole: 'support_agent' } })
+      )
+      await page.goto('/admin/dashboard')
       await expect(page.locator('.admin-role-badge')).toHaveText('Support Agent')
+      await expect(
+        page.locator('.admin-nav').getByRole('link', { name: /portal users/i })
+      ).toHaveCount(0)
     })
 
     test('nav links navigate to correct routes', async ({ page }) => {
@@ -460,8 +484,8 @@ test.describe('Admin portal — authenticated', () => {
     // the shape that page expects.
     const stubs: { route: string; mock: unknown }[] = [
       { route: '/admin/infrastructure', mock: HEALTH_MOCK },
-      { route: '/admin/errors', mock: DASHBOARD_MOCK },
-      { route: '/admin/activity', mock: DASHBOARD_MOCK },
+      { route: '/admin/errors', mock: { items: [], total: 0, page: 1, pageSize: 25, grouped: true } },
+      { route: '/admin/activity', mock: { items: [], total: 0, page: 1, pageSize: 25, canExport: false } },
       { route: '/admin/portal-users', mock: PORTAL_USERS_MOCK },
     ]
 

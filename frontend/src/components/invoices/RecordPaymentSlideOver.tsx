@@ -11,6 +11,8 @@ interface Props {
   currency: string
   outstandingBalance: number
   onClose: () => void
+  /** Called after a payment is saved (before the panel closes) so the host page can refetch its own data. */
+  onRecorded?: () => void
 }
 
 const METHODS = [
@@ -39,7 +41,7 @@ function buildSchema(outstanding: number) {
 
 type FormValues = z.infer<ReturnType<typeof buildSchema>>
 
-export function RecordPaymentSlideOver({ invoiceId, invoiceNumber, currency, outstandingBalance, onClose }: Props) {
+export function RecordPaymentSlideOver({ invoiceId, invoiceNumber, currency, outstandingBalance, onClose, onRecorded }: Props) {
   const queryClient = useQueryClient()
   const today = new Date().toISOString().slice(0, 10)
 
@@ -74,6 +76,7 @@ export function RecordPaymentSlideOver({ invoiceId, invoiceNumber, currency, out
         queryClient.invalidateQueries({ queryKey: ['invoice-payments', invoiceId] }),
         queryClient.invalidateQueries({ queryKey: ['invoices'] }),
       ])
+      onRecorded?.()
       onClose()
     },
   })

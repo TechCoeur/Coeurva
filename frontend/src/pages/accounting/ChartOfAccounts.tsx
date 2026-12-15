@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
+import { usePermissions } from '../../hooks/usePermissions'
 
 interface CoaAccount {
   id: string
@@ -14,8 +15,19 @@ interface CoaAccount {
   isSystem: boolean
   isActive: boolean
   taxTreatment: string
+  cashFlowCategory?: string | null
   hasTransactions: boolean
 }
+
+const CASH_FLOW_CATEGORIES: { value: string; label: string }[] = [
+  { value: 'auto', label: 'Auto (default)' },
+  { value: 'cash', label: 'Cash / bank' },
+  { value: 'working_capital', label: 'Operating – working capital' },
+  { value: 'non_cash', label: 'Operating – non-cash add-back' },
+  { value: 'investing', label: 'Investing' },
+  { value: 'financing', label: 'Financing' },
+  { value: 'excluded', label: 'Excluded' },
+]
 
 const ACCOUNT_TYPES = ['asset', 'liability', 'equity', 'revenue', 'expense'] as const
 const TYPE_LABELS: Record<string, string> = {
@@ -38,6 +50,8 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>
 
 export function ChartOfAccounts() {
+  const { can } = usePermissions()
+  const canManageChart = can('manage:chart')
   const [accounts, setAccounts]   = useState<CoaAccount[]>([])
   const [loading, setLoading]     = useState(true)
   const [error, setError]         = useState<string | null>(null)
@@ -64,6 +78,16 @@ export function ChartOfAccounts() {
 
   const toggleSection = (type: string) =>
     setCollapsed(prev => ({ ...prev, [type]: !prev[type] }))
+
+  const handleCashFlowCategory = async (id: string, value: string) => {
+    setActionError(null)
+    try {
+      await apiClient.patch(`/chart-of-accounts/${id}`, { cashFlowCategory: value })
+      setAccounts(prev => prev.map(a => a.id === id ? { ...a, cashFlowCategory: value === 'auto' ? null : value } : a))
+    } catch {
+      setActionError('Failed to update cash-flow category.')
+    }
+  }
 
   const handleDeactivate = async (id: string) => {
     setActionError(null)
@@ -180,6 +204,7 @@ export function ChartOfAccounts() {
                       <th style={{ padding: '8px 16px', textAlign: 'left', color: 'var(--muted)', fontWeight: 500, width: 80 }}>Code</th>
                       <th style={{ padding: '8px 16px', textAlign: 'left', color: 'var(--muted)', fontWeight: 500 }}>Name</th>
                       <th style={{ padding: '8px 16px', textAlign: 'left', color: 'var(--muted)', fontWeight: 500, width: 120 }}>Tax Treatment</th>
+                      <th style={{ padding: '8px 16px', textAlign: 'left', color: 'var(--muted)', fontWeight: 500, width: 190 }}>Cash-flow category</th>
                       <th style={{ padding: '8px 16px', textAlign: 'left', color: 'var(--muted)', fontWeight: 500, width: 70 }}>Status</th>
                       <th style={{ padding: '8px 16px', width: 140 }} />
                     </tr>
@@ -187,7 +212,7 @@ export function ChartOfAccounts() {
                   <tbody>
                     {rows.length === 0 && (
                       <tr>
-                        <td colSpan={5} style={{ padding: '12px 16px', color: 'var(--muted)', fontStyle: 'italic' }}>
+                        <td colSpan={6} style={{ padding: '12px 16px', color: 'var(--muted)', fontStyle: 'italic' }}>
                           No accounts in this category.
                         </td>
                       </tr>
@@ -210,6 +235,24 @@ export function ChartOfAccounts() {
                         </td>
                         <td style={{ padding: '10px 16px', color: 'var(--muted)', fontSize: 12 }}>
                           {a.taxTreatment === 'none' ? '—' : a.taxTreatment}
+                        </td>
+                        <td style={{ padding: '10px 16px', fontSize: 12 }}>
+                          {['asset', 'liability', 'equity', 'expense'].includes(a.accountType) ? (
+                            canManageChart ? (
+                              <select
+                                aria-label={`Cash-flow category for ${a.accountName}`}
+                                className="form-input"
+                                value={a.cashFlowCategory ?? 'auto'}
+                                onChange={e => handleCashFlowCategory(a.id, e.target.value)}
+                              >
+                                {CASH_FLOW_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+                              </select>
+                            ) : (
+                              <span style={{ color: 'var(--muted)' }}>
+                                {CASH_FLOW_CATEGORIES.find(c => c.value === (a.cashFlowCategory ?? 'auto'))?.label}
+                              </span>
+                            )
+                          ) : <span style={{ color: 'var(--muted)' }}>—</span>}
                         </td>
                         <td style={{ padding: '10px 16px' }}>
                           {a.isActive

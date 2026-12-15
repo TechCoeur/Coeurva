@@ -109,13 +109,20 @@ public class ChartOfAccountsController(
         if (request.TaxTreatment is not null && !validTax.Contains(request.TaxTreatment))
             return UnprocessableEntity(new { error = "Invalid tax treatment." });
 
+        // CRVA-96: "" or "auto" clears the override (falls back to the derived default).
+        var clearCategory = request.CashFlowCategory is "" or "auto";
+        if (request.CashFlowCategory is not null && !clearCategory && !CashFlowCategories.All.Contains(request.CashFlowCategory))
+            return UnprocessableEntity(new { error = "Invalid cash-flow category." });
+
         var updated = await coaRepository.UpdateAsync(
             id, tenantId,
             request.Code?.Trim(),
             request.Name?.Trim(),
             request.IsActive,
             request.TaxTreatment,
-            cancellationToken);
+            cancellationToken,
+            clearCategory ? null : request.CashFlowCategory,
+            clearCategory);
 
         if (updated is null)
             return NotFound();
@@ -137,6 +144,7 @@ public class ChartOfAccountsController(
             updated.IsSystem,
             updated.IsActive,
             updated.TaxTreatment,
+            updated.CashFlowCategory,
         });
     }
 
@@ -187,4 +195,5 @@ public record UpdateCoaRequest(
     string? Code         = null,
     string? Name         = null,
     bool?   IsActive     = null,
-    string? TaxTreatment = null);
+    string? TaxTreatment = null,
+    string? CashFlowCategory = null);

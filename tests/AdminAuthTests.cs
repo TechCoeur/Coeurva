@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Coeurva.Api.Tests;
@@ -40,12 +41,61 @@ public class AdminAuthTests
     {
         var principal = BuildPrincipal([
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
+            new Claim("aal", "aal2"),
             new Claim("email", "boon.quitoriano@gmail.com"),
         ]);
 
         var result = await EvaluatePolicy(principal, Policies.AdminOnly);
 
-        Assert.True(result.Succeeded, "AdminOnly policy should succeed when techcoeur_admin = true");
+        Assert.True(result.Succeeded, "AdminOnly policy should succeed when techcoeur_admin = true and MFA is verified");
+    }
+
+    // ── MFA enforcement ──────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AdminWithPasswordOnlySession_Aal1_IsDenied()
+    {
+        var principal = BuildPrincipal([
+            new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
+            new Claim("aal", "aal1"),
+        ]);
+
+        var result = await EvaluatePolicy(principal, Policies.AdminOnly);
+
+        Assert.False(result.Succeeded, "An admin session that has not completed MFA (aal1) must be denied");
+    }
+
+    [Fact]
+    public async Task AdminWithoutAalClaim_IsDenied()
+    {
+        var principal = BuildPrincipal([new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true")]);
+
+        var result = await EvaluatePolicy(principal, Policies.AdminOnly);
+
+        Assert.False(result.Succeeded, "A token with no aal claim must not be treated as MFA-verified");
+    }
+
+    [Fact]
+    public async Task Aal2WithoutAdminFlag_IsDenied()
+    {
+        var principal = BuildPrincipal([new Claim("aal", "aal2")]);
+
+        var result = await EvaluatePolicy(principal, Policies.AdminOnly);
+
+        Assert.False(result.Succeeded, "MFA alone must not grant admin access");
+    }
+
+    [Fact]
+    public async Task AdminWithAal1_IsAllowed_WhenMfaEnforcementDisabled()
+    {
+        var principal = BuildPrincipal([
+            new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
+            new Claim("aal", "aal1"),
+        ]);
+
+        var result = await EvaluatePolicy(principal, Policies.AdminOnly, requireMfa: false);
+
+        Assert.True(result.Succeeded, "ADMIN_REQUIRE_MFA=false is the documented local-development escape hatch");
     }
 
     // ── Scenario 2 ───────────────────────────────────────────────────────────
@@ -106,10 +156,15 @@ public class AdminAuthTests
 
     private static async Task<AuthorizationResult> EvaluatePolicy(
         ClaimsPrincipal principal,
-        string policyName)
+        string policyName,
+        bool requireMfa = true)
     {
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["ADMIN_REQUIRE_MFA"] = requireMfa.ToString() })
+                .Build());
         services.AddAuthorizationCore(options =>
         {
             options.AddPolicy(Policies.AdminOnly,      p => p.AddRequirements(new AdminRequirement()));

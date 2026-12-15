@@ -3,7 +3,7 @@ import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import type { ReactNode } from 'react'
 
 export function AdminAuthGuard({ children }: { children: ReactNode }) {
-  const { session, isAdmin, loading } = useAdminAuth()
+  const { session, isAdmin, mfaVerified, loading } = useAdminAuth()
 
   if (loading) {
     return (
@@ -15,6 +15,11 @@ export function AdminAuthGuard({ children }: { children: ReactNode }) {
 
   if (!session || !isAdmin) {
     return <Navigate to="/admin/login" replace />
+  }
+
+  // Signed in with a password but the second factor is still outstanding.
+  if (!mfaVerified) {
+    return <Navigate to="/admin/mfa" replace />
   }
 
   return <>{children}</>

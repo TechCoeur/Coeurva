@@ -46,6 +46,7 @@ public record AgentActivitySummary(
 [ApiController]
 [Route("api/admin/portal-users")]
 [Authorize(Policy = Policies.AdminOnly)]
+[AdminActivity]
 public class AdminPortalUsersController(
     DapperContext dapperContext,
     IConfiguration configuration,

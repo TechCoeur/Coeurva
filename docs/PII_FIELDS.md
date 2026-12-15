@@ -33,3 +33,15 @@ constraint) because Base64-encoded ciphertext is longer than the original plaint
 2. In the EF configuration, call `.HasColumnType("text")` — **never** set a `HasMaxLength`.
 3. Document the column in this file.
 4. `PiiMapper<T>` picks it up automatically via reflection — no code changes needed.
+
+## AI Analysis allow-list (CRVA-98)
+
+The AI tool layer (`backend/Services/Ai/AiToolbox.cs`) sends only: period labels, account **names**, aggregate amounts (centavos), invoice status counts, AR-aging bucket totals, and client revenue ranked under anonymised labels ("Client 1…").
+It never sends any `[Pii]` field, client/contact names, phones, emails, TINs, bank numbers, invoice descriptions, notes or gateway credentials. Raw client rows are not even selected (`AiDataSource.GetClientRevenueAsync`). A captured-payload test (`tests/AiAnalysisBddTests.cs`) enforces this.
+
+## Vendors (CRVA-99)
+
+| Column | Entity | Notes |
+|---|---|---|
+| `vendors.tin` | Vendor TIN | Encrypted with `IEncryptionService` (AES-256-GCM); API returns masked (`••••1234`); blank on update keeps the stored value |
+| `vendors.bank_account_number` | Vendor bank account | Encrypted; masked in API; never in audit snapshots or logs |

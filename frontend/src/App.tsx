@@ -3,6 +3,9 @@ import { AdminAuthProvider } from './contexts/AdminAuthContext'
 import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
+import { AdminMfaPage } from './pages/admin/AdminMfaPage'
+import { ErrorLogPage } from './pages/admin/ErrorLogPage'
+import { ActivityLogPage } from './pages/admin/ActivityLogPage'
 import { AdminForgotPasswordPage } from './pages/admin/AdminForgotPasswordPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { HealthPage } from './pages/admin/HealthPage'
@@ -26,6 +29,11 @@ import { ClientDetail } from './pages/clients/ClientDetail'
 import { PayInvoice } from './pages/pay/PayInvoice'
 import { PaymentSuccess } from './pages/pay/PaymentSuccess'
 import { PaymentsPage } from './pages/PaymentsPage'
+import { BillingPage } from './pages/settings/Billing'
+import { BillsPage } from './pages/bills/BillsPage'
+import { BillFormPage } from './pages/bills/BillFormPage'
+import { BillDetailPage } from './pages/bills/BillDetailPage'
+import { VendorsPage } from './pages/vendors/VendorsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
 import { JournalEntryDetail } from './pages/accounting/JournalEntryDetail'
@@ -35,8 +43,11 @@ import { ChartOfAccounts } from './pages/accounting/ChartOfAccounts'
 import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { ArAgingPage } from './pages/reports/ArAging'
+import { BalanceSheetPage } from './pages/reports/BalanceSheet'
+import { CashFlowPage } from './pages/reports/CashFlow'
+import { BirTaxReportPage } from './pages/reports/BirTaxReport'
+import { AiAnalysisPage } from './pages/reports/AiAnalysis'
 import { ApAgingPage } from './pages/reports/ApAging'
-import { TeamPage } from './pages/TeamPage'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
 import { SubAccountsSettingsPage } from './pages/settings/SubAccounts'
@@ -73,20 +84,29 @@ export default function App() {
         >
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
-          {/* Remaining admin pages are stubs — routes reserved for future pages */}
           <Route path="infrastructure" element={<HealthPage />} />
           <Route path="health" element={<HealthPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
-          <Route path="errors" element={<AdminDashboardPage />} />
-          <Route path="activity" element={<AdminDashboardPage />} />
+          <Route path="errors" element={<ErrorLogPage />} />
+          <Route path="activity" element={<ActivityLogPage />} />
           <Route path="portal-users" element={<PortalUsersPage />} />
           <Route path="portal-users/:userId" element={<AgentDetailPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
           <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
           <Route path="onboarding-pending" element={<OnboardingPendingPage />} />
           <Route path="onboarding-cancelled" element={<OnboardingCancelledPage />} />
+          <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
         </Route>
+
+        <Route
+          path="/admin/mfa"
+          element={
+            <AdminAuthProvider>
+              <AdminMfaPage />
+            </AdminAuthProvider>
+          }
+        />
 
         <Route
           path="/admin/login"
@@ -130,6 +150,11 @@ export default function App() {
           <Route path="/clients" element={<ClientList />} />
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/payments" element={<PaymentsPage />} />
+          <Route path="/bills" element={<RequireRole action="view:bills" message="You don't have permission to view bills"><BillsPage /></RequireRole>} />
+          <Route path="/bills/new" element={<RequireRole action="create:bill" message="You don't have permission to create bills"><BillFormPage /></RequireRole>} />
+          <Route path="/bills/:id" element={<RequireRole action="view:bills" message="You don't have permission to view bills"><BillDetailPage /></RequireRole>} />
+          <Route path="/bills/:id/edit" element={<RequireRole action="create:bill" message="You don't have permission to edit bills"><BillFormPage /></RequireRole>} />
+          <Route path="/vendors" element={<RequireRole action="view:bills" message="You don't have permission to view vendors"><VendorsPage /></RequireRole>} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />
           <Route path="/accounting/ledger" element={<GeneralLedger />} />
@@ -146,10 +171,34 @@ export default function App() {
             }
           />
           <Route
+            path="/reports/balance-sheet"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <BalanceSheetPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/cash-flow"
+            element={
+              <RequireRole action="view:reports" message="You don't have permission to access Reports">
+                <CashFlowPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/reports/bir"
+            element={
+              <RequireRole action="view:tax" message="You don't have permission to access the BIR Tax Report">
+                <BirTaxReportPage />
+              </RequireRole>
+            }
+          />
+          <Route
             path="/reports/ai"
             element={
               <RequireRole action="view:reports" message="You don't have permission to access Reports">
-                <ReportsPage />
+                <AiAnalysisPage />
               </RequireRole>
             }
           />
@@ -177,14 +226,7 @@ export default function App() {
               </RequireRole>
             }
           />
-          <Route
-            path="/team"
-            element={
-              <RequireRole action="manage:team" message="You don't have permission to manage the team">
-                <TeamPage />
-              </RequireRole>
-            }
-          />
+          <Route path="/team" element={<Navigate to="/settings/team" replace />} />
           <Route path="/settings" element={<ProfileSettingsPage />} />
           <Route path="/settings/profile" element={<ProfileSettingsPage />} />
           <Route
@@ -221,11 +263,7 @@ export default function App() {
           />
           <Route
             path="/settings/billing"
-            element={
-              <RequireRole action="manage:billing" message="You don't have permission to access Billing">
-                <ProfileSettingsPage />
-              </RequireRole>
-            }
+            element={<BillingPage />}
           />
           <Route path="/settings/reminders" element={<RemindersSettingsPage />} />
           <Route

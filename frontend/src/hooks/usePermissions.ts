@@ -8,6 +8,13 @@ type Action =
   | 'record:payment'
   | 'create:expense'
   | 'view:audit-log'
+  | 'void:payment'
+  | 'manage:chart'
+  | 'manage:tax'
+  | 'view:tax'
+  | 'view:bills'
+  | 'create:bill'
+  | 'manage:bills'
 
 const rolePermissions: Record<TenantRole, Action[]> = {
   owner: [
@@ -18,6 +25,13 @@ const rolePermissions: Record<TenantRole, Action[]> = {
     'record:payment',
     'create:expense',
     'view:audit-log',
+    'void:payment',
+    'manage:chart',
+    'manage:tax',
+    'view:tax',
+    'view:bills',
+    'create:bill',
+    'manage:bills',
   ],
   accountant: [
     'create:invoice',
@@ -25,14 +39,23 @@ const rolePermissions: Record<TenantRole, Action[]> = {
     'record:payment',
     'create:expense',
     'view:audit-log',
+    'void:payment',
+    'manage:chart',
+    'view:tax',
+    'view:bills',
+    'create:bill',
+    'manage:bills',
   ],
   staff: [
     'create:invoice',
     'record:payment',
     'create:expense',
+    'view:bills',
+    'create:bill',
   ],
   viewer: [
     'view:reports',
+    'view:bills',
   ],
 }
 
