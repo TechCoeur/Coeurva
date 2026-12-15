@@ -115,19 +115,9 @@ export function DashboardPage() {
   const hasOverdue = summary && summary.overdueCentavos > 0
 
   return (
-    <AppShell title="Dashboard" subtitle={`${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} · All figures in PHP`} overdueCount={overdueCount}>
+    <AppShell title="Dashboard" subtitle={`${now.toLocaleString('default', { month: 'long' })} ${now.getFullYear()} · All figures in PHP · ${getCurrencyLabel(tenant?.defaultCurrency || 'PHP')}`} overdueCount={overdueCount}>
 
-      <div className="page-header">
-        <div>
-          <div className="page-title">Overview</div>
-          <div className="page-subtitle">
-            {now.toLocaleString('default', { month: 'long' })} {now.getFullYear()} · All figures in PHP
-            {' · '}
-            <span data-testid="default-currency-label">
-              {getCurrencyLabel(tenant?.defaultCurrency || 'PHP')}
-            </span>
-          </div>
-        </div>
+      <div className="page-header" style={{ justifyContent: 'flex-end' }}>
         <div style={{ display: 'flex', gap: 8 }}>
           <Link to="/invoices" className="btn btn-secondary btn-sm">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>

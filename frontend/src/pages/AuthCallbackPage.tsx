@@ -4,6 +4,10 @@ import { supabase } from '../lib/supabase'
 
 const apiUrl = import.meta.env.VITE_API_URL as string
 
+// Abort a hung ensure-tenant call so the user isn't stuck on the spinner.
+// On timeout the existing catch falls back to /onboarding.
+const ENSURE_TENANT_TIMEOUT_MS = 15_000
+
 export function AuthCallbackPage() {
   const navigate = useNavigate()
   const handled = useRef(false)
@@ -47,6 +51,7 @@ export function AuthCallbackPage() {
       try {
         const res = await fetch(`${apiUrl}/api/auth/ensure-tenant`, {
           method: 'POST',
+          signal: AbortSignal.timeout(ENSURE_TENANT_TIMEOUT_MS),
           headers: {
             'Authorization': `Bearer ${data.session.access_token}`,
             'Content-Type': 'application/json',
@@ -79,6 +84,7 @@ export function AuthCallbackPage() {
 
   return (
     <div style={{
+      width: '100%',
       minHeight: '100vh',
       background: '#F7F4F2',
       display: 'flex',
