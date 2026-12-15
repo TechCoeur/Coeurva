@@ -99,7 +99,8 @@ builder.Services.AddSingleton<IFxGainLossService, FxGainLossService>();
 // Exchange rate fetch service — daily pull from ExchangeRate-API, also invoked directly by the manual refresh endpoint
 builder.Services.AddHttpClient("ExchangeRateApi");
 builder.Services.AddSingleton<ExchangeRateFetchService>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<ExchangeRateFetchService>());
+if (!builder.Configuration.GetValue<bool>("DISABLE_BACKGROUND_JOBS"))
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<ExchangeRateFetchService>());
 builder.Services.AddScoped<IDashboardRepository, DashboardRepository>();
 builder.Services.AddScoped<IInvoiceNumberService, InvoiceNumberService>();
 builder.Services.AddScoped<IInvoiceRepository, InvoiceRepository>();
@@ -274,7 +275,13 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AdminRequirementHandler>();
 
+// Integration-test hosts boot the whole app against a shared database. Background workers there only contend for
+// Hangfire's distributed locks (38s timeouts per boot) and race the tests, so they can be switched off.
+var backgroundJobsEnabled = !builder.Configuration.GetValue<bool>("DISABLE_BACKGROUND_JOBS");
+
 // Hangfire — background jobs backed by the existing Supabase PostgreSQL
+if (backgroundJobsEnabled)
+{
 builder.Services.AddHangfire(config => config
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
     .UseSimpleAssemblyNameTypeSerializer()
@@ -286,14 +293,18 @@ builder.Services.AddHangfireServer(options =>
     options.WorkerCount = 2; // keep footprint small on Render free tier
     options.Queues = ["default"];
 });
+}
 
 // Job classes resolved via DI
 builder.Services.AddScoped<DatabaseCleanupJob>();
 
 // Daily sweep that flips overdue invoices — runs at 01:00 UTC via PeriodicTimer
-builder.Services.AddHostedService<OverdueInvoiceService>();
-builder.Services.AddHostedService<RecurringInvoiceService>();
-builder.Services.AddHostedService<PaymentReminderService>();
+if (backgroundJobsEnabled)
+{
+    builder.Services.AddHostedService<OverdueInvoiceService>();
+    builder.Services.AddHostedService<RecurringInvoiceService>();
+    builder.Services.AddHostedService<PaymentReminderService>();
+}
 
 // CORS — allow frontend origins configured via env var
 var corsOrigins = builder.Configuration["CORS_ORIGINS"]?.Split(',') ?? [];
@@ -375,18 +386,21 @@ app.UseMiddleware<AdminActiveGuardMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseAuthorization();
 
-// Hangfire dashboard — basic-auth protected, no tenant/role middleware applies
-app.UseHangfireDashboard("/hangfire", new DashboardOptions
+if (backgroundJobsEnabled)
 {
-    Authorization = [new HangfireDashboardAuthFilter(app.Configuration)],
-    AppPath = null
-});
+    // Hangfire dashboard — basic-auth protected, no tenant/role middleware applies
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        Authorization = [new HangfireDashboardAuthFilter(app.Configuration)],
+        AppPath = null
+    });
 
-// Register recurring jobs
-RecurringJob.AddOrUpdate<DatabaseCleanupJob>(
-    "database-cleanup",
-    job => job.ExecuteAsync(),
-    Cron.Daily(hour: 2)); // runs at 02:00 UTC daily
+    // Register recurring jobs
+    RecurringJob.AddOrUpdate<DatabaseCleanupJob>(
+        "database-cleanup",
+        job => job.ExecuteAsync(),
+        Cron.Daily(hour: 2)); // runs at 02:00 UTC daily
+}
 
 app.MapControllers();
 

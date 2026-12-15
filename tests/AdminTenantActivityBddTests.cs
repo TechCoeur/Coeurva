@@ -42,6 +42,16 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     // tests will return 404 and fail — swap in a real tenant ID as needed.
     private static readonly Guid KnownTenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
+    /// <summary>The fixture tenant is not created by these tests; skip (don't fail) against a database that lacks it.</summary>
+    private static void SkipUnlessKnownTenantExists()
+    {
+        using var conn = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("DATABASE_URL"));
+        conn.Open();
+        using var cmd = new Npgsql.NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM tenants WHERE id = @id)", conn);
+        cmd.Parameters.AddWithValue("id", KnownTenantId);
+        Skip.IfNot((bool)cmd.ExecuteScalar()!, $"Fixture tenant {KnownTenantId} not present in this database — skipping.");
+    }
+
     public AdminTenantActivityBddTests(WebApplicationFactory<Program> factory)
     {
         _factory = factory;
@@ -251,6 +261,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario1_GetActivity_ReturnsExpectedResponseShape()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var response = await client.GetAsync($"/api/admin/tenants/{KnownTenantId}/activity");
@@ -269,6 +280,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario1_GetActivity_EntriesHaveRequiredFields()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var response = await client.GetAsync($"/api/admin/tenants/{KnownTenantId}/activity?pageSize=1");
@@ -293,6 +305,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario1_GetActivity_DefaultPageSizeIsFifty()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var response = await client.GetAsync($"/api/admin/tenants/{KnownTenantId}/activity");
@@ -325,6 +338,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario2_FilterByAction_ReturnsOnlyMatchingEntries()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var response = await client.GetAsync(
@@ -346,6 +360,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario2_FilterByInsert_ReturnsOnlyInsertEntries()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var response = await client.GetAsync(
@@ -370,6 +385,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario3_FilterByDateRange_ReturnsOnlyEntriesWithinRange()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client  = BuildAdminClient();
         var today   = DateTime.UtcNow.Date;
@@ -397,6 +413,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario3_FutureDateRange_ReturnsZeroEntries()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client = BuildAdminClient();
         var future = DateTime.UtcNow.Date.AddYears(10);
@@ -421,6 +438,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario4_ExportCsv_ReturnsTextCsvContentType()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client   = BuildAdminClient();
         var response = await client.GetAsync(
@@ -435,6 +453,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario4_ExportCsv_ContainsExpectedHeaderRow()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client   = BuildAdminClient();
         var response = await client.GetAsync(
@@ -458,6 +477,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario4_ExportCsv_FilenameIncludesTenantId()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client   = BuildAdminClient();
         var response = await client.GetAsync(
@@ -474,6 +494,7 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     public async Task Scenario4_ExportCsv_FilteredByAction_OnlyMatchingRowsInFile()
     {
         Skip.IfNot(HasDatabaseUrl(), "DATABASE_URL not configured — skipping integration test");
+        SkipUnlessKnownTenantExists();
 
         var client   = BuildAdminClient();
         var response = await client.GetAsync(

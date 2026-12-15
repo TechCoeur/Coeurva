@@ -12,6 +12,9 @@ internal static class TestEnvironment
     [ModuleInitializer]
     internal static void Normalize()
     {
+        // Test hosts must not start Hangfire workers / hosted services against the shared database.
+        Environment.SetEnvironmentVariable("DISABLE_BACKGROUND_JOBS", "true");
+
         foreach (var name in new[] { "DATABASE_URL", "TEST_DATABASE_URL", "CONNECTION_STRING" })
         {
             var value = Environment.GetEnvironmentVariable(name);
