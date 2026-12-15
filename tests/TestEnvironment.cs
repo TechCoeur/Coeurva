@@ -36,7 +36,27 @@ internal static class TestEnvironment
                                 $"Username={Uri.UnescapeDataString(user[0])};Password={(user.Length > 1 ? Uri.UnescapeDataString(user[1]) : "")};" +
                                 "SSL Mode=Require;Trust Server Certificate=true";
                 Environment.SetEnvironmentVariable(name, converted);
+                value = converted;
             }
+
+            // CI reaches the database over the internet (high latency); give connects and commands real headroom
+            // and keep each host's pool small so serial hosts don't hold on to idle pooler connections.
+            if (value.Contains('=') && value.Contains(';'))
+                Environment.SetEnvironmentVariable(name, WithDefaults(value));
         }
+    }
+
+    private static string WithDefaults(string connectionString)
+    {
+        var result = connectionString.TrimEnd(';');
+        void AddIfMissing(string key, string value)
+        {
+            if (!result.Contains(key + "=", StringComparison.OrdinalIgnoreCase))
+                result += $";{key}={value}";
+        }
+        AddIfMissing("Timeout", "60");
+        AddIfMissing("Command Timeout", "60");
+        AddIfMissing("Maximum Pool Size", "10");
+        return result;
     }
 }

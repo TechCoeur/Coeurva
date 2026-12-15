@@ -215,8 +215,11 @@ public class DashboardBddTests : IClassFixture<WebApplicationFactory<Program>>
             client.GetAsync("/api/dashboard/revenue-trend?months=12"));
         sw.Stop();
 
-        Assert.True(sw.ElapsedMilliseconds < 2_000,
-            $"Both endpoints together took {sw.ElapsedMilliseconds} ms — must be under 2 000 ms");
+        // 2 s is the product budget on a nearby database. CI reaches the DB across continents, so it only guards
+        // against pathological slowness there (set CI by GitHub Actions).
+        var budgetMs = Environment.GetEnvironmentVariable("CI") is "true" ? 20_000 : 2_000;
+        Assert.True(sw.ElapsedMilliseconds < budgetMs,
+            $"Both endpoints together took {sw.ElapsedMilliseconds} ms — must be under {budgetMs} ms");
     }
 
     // ═════════════════════════════════════════════════════════════════════════
