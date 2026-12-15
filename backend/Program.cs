@@ -114,6 +114,8 @@ builder.Services.AddScoped<ISettingsRepository, SettingsRepository>();
 builder.Services.AddScoped<ILedgerService, LedgerService>();
 builder.Services.AddScoped<IAutoJournalService, AutoJournalService>();
 builder.Services.AddScoped<IPaymentRecorder, PaymentRecorder>();
+builder.Services.AddScoped<IIdempotencyStore, IdempotencyStore>();
+builder.Services.AddScoped<IdempotencyFilter>();
 builder.Services.AddHttpClient<Coeurva.Api.Services.Payments.HitPayProvider>();
 builder.Services.AddHttpClient<Coeurva.Api.Services.Payments.XenditProvider>();
 builder.Services.AddTransient<Coeurva.Api.Services.Payments.IPaymentProvider>(sp => sp.GetRequiredService<Coeurva.Api.Services.Payments.XenditProvider>());

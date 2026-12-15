@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiClient } from '../../services/apiClient'
+import { idempotencyHeaders, useIdempotencyKey } from '../../hooks/useIdempotencyKey'
 
 interface Props {
   invoiceId: string
@@ -19,6 +20,7 @@ export function SetRecurringModal({ invoiceId, invoiceNumber, onClose, onCreated
   const [frequency, setFrequency] = useState('monthly')
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [submitting, setSubmitting] = useState(false)
+  const idempotency = useIdempotencyKey()
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -26,11 +28,9 @@ export function SetRecurringModal({ invoiceId, invoiceNumber, onClose, onCreated
     setError(null)
     setSubmitting(true)
     try {
-      await apiClient.post('/api/recurring', {
-        templateInvoiceId: invoiceId,
-        frequency,
-        nextRunDate: startDate,
-      })
+      const payload = { templateInvoiceId: invoiceId, frequency, nextRunDate: startDate }
+      await apiClient.post('/api/recurring', payload, idempotencyHeaders(idempotency.keyFor(payload)))
+      idempotency.reset()
       onCreated()
       onClose()
     } catch (err: unknown) {

@@ -1,3 +1,4 @@
+using Coeurva.Api.Infrastructure;
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.DTOs.Recurring;
@@ -40,6 +41,7 @@ public class RecurringController(
 
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> Create(
         [FromBody] CreateRecurringScheduleRequest request,
         CancellationToken cancellationToken = default)

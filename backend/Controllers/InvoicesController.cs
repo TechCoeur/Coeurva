@@ -1,3 +1,4 @@
+using Coeurva.Api.Infrastructure;
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.DTOs.Invoices;
@@ -105,6 +106,7 @@ public class InvoicesController(
 
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> Create(
         [FromBody] CreateInvoiceRequest request,
         CancellationToken cancellationToken = default)

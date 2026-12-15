@@ -1,3 +1,4 @@
+using Coeurva.Api.Infrastructure;
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.Entities;
@@ -67,6 +68,7 @@ public class JournalEntriesController(
 
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> Create(
         [FromBody] CreateJournalEntryRequest request,
         CancellationToken cancellationToken = default)

@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { apiClient } from '../../services/apiClient'
+import { idempotencyHeaders, useIdempotencyKey } from '../../hooks/useIdempotencyKey'
 import { ClientSelector, type SelectableClient } from '../../components/invoices/ClientSelector'
 import { formatCurrency } from '../../utils/currency'
 import { useCurrency } from '../../contexts/CurrencyContext'
@@ -68,6 +69,7 @@ function buildPayload(values: FormValues, fxRateOverride: number | null = null) 
 }
 
 export function NewInvoice() {
+  const idempotency = useIdempotencyKey()
   const navigate = useNavigate()
 
   const { register, control, handleSubmit, watch, setValue, getValues, formState: { errors, isSubmitting } } =
@@ -191,7 +193,9 @@ export function NewInvoice() {
       return
     }
     try {
-      const res = await apiClient.post<InvoiceResponse>('/invoices', buildPayload(values, overrideRate))
+      const payload = buildPayload(values, overrideRate)
+      const res = await apiClient.post<InvoiceResponse>('/invoices', payload, idempotencyHeaders(idempotency.keyFor(payload)))
+      idempotency.reset()
       setInvoiceId(res.data.id)
       autosaveEnabledRef.current = true
       setSaveState('saved')

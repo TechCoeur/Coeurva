@@ -16,5 +16,12 @@ public class DatabaseCleanupJob(AppDbContext db, ILogger<DatabaseCleanupJob> log
 
         logger.LogInformation("DatabaseCleanupJob deleted {Count} audit log entries older than {Cutoff:yyyy-MM-dd}",
             deleted, cutoff);
+
+        // Idempotency-Key records only need to outlive a client's retry window (CRVA-87).
+        var keysCutoff = DateTime.UtcNow.AddHours(-48);
+        var keysDeleted = await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM public.idempotency_keys WHERE created_at < {keysCutoff}");
+        logger.LogInformation("DatabaseCleanupJob deleted {Count} idempotency keys older than {Cutoff:u}",
+            keysDeleted, keysCutoff);
     }
 }

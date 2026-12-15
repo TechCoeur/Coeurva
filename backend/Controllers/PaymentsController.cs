@@ -36,6 +36,7 @@ public class PaymentsController(
 
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> Record(
         [FromBody] RecordPaymentRequest request,
         CancellationToken cancellationToken = default)
@@ -108,6 +109,7 @@ public class PaymentsController(
     /// <summary>Record an offline payment (cash / cheque / bank transfer) against an invoice (CRVA-80).</summary>
     [HttpPost("/invoices/{invoiceId:guid}/payments")]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> RecordOffline(
         Guid invoiceId,
         [FromBody] RecordOfflinePaymentRequest request,
