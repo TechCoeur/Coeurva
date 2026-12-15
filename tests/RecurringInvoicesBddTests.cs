@@ -61,6 +61,13 @@ public class RecurringInvoicesBddTests
         }
     }
 
+    private sealed class NoopBackgroundJobLogService : IBackgroundJobLogService
+    {
+        public Task<Guid> StartAsync(string jobType, CancellationToken cancellationToken = default) => Task.FromResult(Guid.NewGuid());
+        public Task CompleteAsync(Guid logId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task FailAsync(Guid logId, string errorMessage, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class NoopErrorLoggingService : IErrorLoggingService
     {
         public Task LogAsync(
@@ -166,6 +173,7 @@ public class RecurringInvoicesBddTests
         services.AddSingleton<IRecurringScheduleRepository, RecurringScheduleRepository>();
         services.AddSingleton<IEmailService>(emails);
         services.AddSingleton<IErrorLoggingService, NoopErrorLoggingService>();
+        services.AddSingleton<IBackgroundJobLogService, NoopBackgroundJobLogService>();
         services.AddLogging();
 
         var provider = services.BuildServiceProvider();

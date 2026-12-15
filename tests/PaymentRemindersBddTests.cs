@@ -62,6 +62,13 @@ public class PaymentRemindersBddTests
         }
     }
 
+    private sealed class NoopBackgroundJobLogService : IBackgroundJobLogService
+    {
+        public Task<Guid> StartAsync(string jobType, CancellationToken cancellationToken = default) => Task.FromResult(Guid.NewGuid());
+        public Task CompleteAsync(Guid logId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task FailAsync(Guid logId, string errorMessage, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class NoopErrorLoggingService : IErrorLoggingService
     {
         public Task LogAsync(
@@ -176,6 +183,7 @@ public class PaymentRemindersBddTests
         services.AddSingleton<IReminderRuleRepository, ReminderRuleRepository>();
         services.AddSingleton<IEmailService>(emails);
         services.AddSingleton<IErrorLoggingService, NoopErrorLoggingService>();
+        services.AddSingleton<IBackgroundJobLogService, NoopBackgroundJobLogService>();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddLogging();
 
