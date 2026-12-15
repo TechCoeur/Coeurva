@@ -12,6 +12,7 @@ jobs:
   test:
     name: Build & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +27,25 @@ jobs:
 
       - name: Build
         run: dotnet build tests/Coeurva.Api.Tests.csproj --no-restore -c Release
+
+      - name: Check database reachability
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret is empty - DB tests will skip."; exit 0; fi
+          HOST=$(echo "$DATABASE_URL" | sed -nE 's#^[a-z]+://[^@]*@([^:/?]+).*#\1#p')
+          PORT=$(echo "$DATABASE_URL" | sed -nE 's#^[a-z]+://[^@]*@[^:/?]+:([0-9]+).*#\1#p')
+          if [ -z "$HOST" ]; then
+            HOST=$(echo "$DATABASE_URL" | sed -nE 's#.*[Hh]ost=([^;]+).*#\1#p')
+            PORT=$(echo "$DATABASE_URL" | sed -nE 's#.*[Pp]ort=([0-9]+).*#\1#p')
+          fi
+          PORT=${PORT:-5432}
+          case "$HOST" in db.*.supabase.co) echo "::error::DATABASE_URL uses the Supabase direct host (IPv6-only; GitHub runners cannot reach it). Use the pooler host (…pooler.supabase.com)."; exit 1;; esac
+          if timeout 15 bash -c "exec 3<>/dev/tcp/$HOST/$PORT" 2>/dev/null; then
+            echo "Database TCP reachable on port $PORT."
+          else
+            echo "::error::Cannot open a TCP connection to the database host on port $PORT from this runner."; exit 1
+          fi
 
       - name: Test
         run: dotnet test tests/Coeurva.Api.Tests.csproj --no-build -c Release --logger GitHubActions
