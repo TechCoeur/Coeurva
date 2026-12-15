@@ -28,6 +28,7 @@ import { ClientDetail } from './pages/clients/ClientDetail'
 import { PayInvoice } from './pages/pay/PayInvoice'
 import { PaymentSuccess } from './pages/pay/PaymentSuccess'
 import { PaymentsPage } from './pages/PaymentsPage'
+import { BillingPage } from './pages/settings/Billing'
 import { BillsPage } from './pages/bills/BillsPage'
 import { BillFormPage } from './pages/bills/BillFormPage'
 import { BillDetailPage } from './pages/bills/BillDetailPage'
@@ -261,11 +262,7 @@ export default function App() {
           />
           <Route
             path="/settings/billing"
-            element={
-              <RequireRole action="manage:billing" message="You don't have permission to access Billing">
-                <ProfileSettingsPage />
-              </RequireRole>
-            }
+            element={<BillingPage />}
           />
           <Route path="/settings/reminders" element={<RemindersSettingsPage />} />
           <Route

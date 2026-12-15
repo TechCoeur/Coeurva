@@ -123,6 +123,7 @@ builder.Services.Configure<Coeurva.Api.Services.Ai.AiOptions>(builder.Configurat
 builder.Services.AddSingleton<Coeurva.Api.Services.Ai.IAiModelClient, Coeurva.Api.Services.Ai.AnthropicAiModelClient>();
 builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiDataSource, Coeurva.Api.Services.Ai.AiDataSource>();
 builder.Services.AddScoped<Coeurva.Api.Services.Ai.IDashboardRepositoryAdapter, Coeurva.Api.Services.Ai.DashboardRepositoryAdapter>();
+builder.Services.AddScoped<Coeurva.Api.Services.Billing.IBillingStore, Coeurva.Api.Services.Billing.BillingStore>();
 builder.Services.AddScoped<Coeurva.Api.Services.Ai.AiStateStore>();
 builder.Services.AddScoped<Coeurva.Api.Services.Ai.IAiStateStore>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());
 builder.Services.AddScoped<Coeurva.Api.Services.Ai.IFeatureGate>(sp => sp.GetRequiredService<Coeurva.Api.Services.Ai.AiStateStore>());

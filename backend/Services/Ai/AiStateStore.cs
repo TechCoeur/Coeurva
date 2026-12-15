@@ -20,18 +20,14 @@ public interface IAiStateStore
 
 public record AiUsageSummary(Guid TenantId, string TenantName, int Requests, long InputTokens, long OutputTokens, decimal CostUsd, bool AdminDisabled);
 
-public class AiStateStore(DapperContext dapperContext) : IAiStateStore, IFeatureGate
+public class AiStateStore(DapperContext dapperContext, Billing.IBillingStore billing) : IAiStateStore, IFeatureGate
 {
     public async Task<AiPlanInfo> GetPlanAsync(Guid tenantId)
     {
-        using var conn = dapperContext.CreateConnection();
-        var row = await conn.QuerySingleOrDefaultAsync<(string? Tier, string? Override, DateTime? Expires)?>(
-            """
-            SELECT s.plan_tier, t.plan_override_tier, t.plan_override_expires_at
-            FROM public.tenants t LEFT JOIN public.tenant_subscriptions s ON s.tenant_id = t.id
-            WHERE t.id = @Id
-            """, new { Id = tenantId });
-        return row is { } r ? new AiPlanInfo(r.Tier, r.Override, r.Expires) : new AiPlanInfo("free", null, null);
+        // One source of truth: the billing rules (grace period, cancel-at-period-end, cancelled) decide the subscription tier.
+        var snap = await billing.GetAsync(tenantId);
+        var tier = Billing.BillingRules.SubscriptionTier(snap.State, DateTime.UtcNow);
+        return new AiPlanInfo(tier, snap.OverrideTier, snap.OverrideExpiresAt);
     }
 
     public async Task<bool> HasFeatureAsync(Guid tenantId, string feature) =>
