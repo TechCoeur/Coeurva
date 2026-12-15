@@ -4,6 +4,7 @@ using Coeurva.Api.Data;
 using Coeurva.Api.DTOs.Reports;
 using Coeurva.Api.Infrastructure;
 using Coeurva.Api.Services;
+using QuestPDF.Fluent;
 using Dapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,7 @@ namespace Coeurva.Api.Controllers;
 
 [ApiController]
 [Route("api/reports")]
-[Authorize(Policy = Policies.OwnerOnly)]
+[Authorize(Policy = Policies.ReportsRead)]
 public class ReportsController(
     AppDbContext db,
     DapperContext dapperContext,
@@ -82,6 +83,81 @@ public class ReportsController(
         return File(ms.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             filename);
+    }
+
+    // ── Profit & Loss (single scope, with previous-period comparison) ─────────
+    //
+    // Decision (CRVA-93): the consolidated endpoint returns a per-sub-account pivot without a comparison
+    // period, so a thin endpoint reusing the same ledger query (QueryPLLinesAsync) builds the statement via the
+    // pure ProfitAndLossCalculator. Period bounds are inclusive on both ends (entry_date >= from AND <= to).
+
+    [HttpGet("profit-and-loss")]
+    public async Task<IActionResult> GetProfitAndLoss(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] DateTimeOffset? compareFrom = null,
+        [FromQuery] DateTimeOffset? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (to < from)
+            return BadRequest(new { error = "'to' must not be before 'from'." });
+
+        var report = await BuildProfitAndLossAsync(tenantId, from, to, compareFrom, compareTo, subAccountId, cancellationToken);
+        return Ok(report);
+    }
+
+    [HttpGet("profit-and-loss/export")]
+    public async Task<IActionResult> ExportProfitAndLoss(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] DateTimeOffset? compareFrom = null,
+        [FromQuery] DateTimeOffset? compareTo = null,
+        [FromQuery] Guid? subAccountId = null,
+        [FromQuery] string format = "pdf",
+        CancellationToken cancellationToken = default)
+    {
+        if (tenantContext.TenantId is not { } tenantId)
+            return Unauthorized();
+        if (to < from)
+            return BadRequest(new { error = "'to' must not be before 'from'." });
+
+        var report = await BuildProfitAndLossAsync(tenantId, from, to, compareFrom, compareTo, subAccountId, cancellationToken);
+        var tenantName = await db.Tenants.Where(t => t.Id == tenantId).Select(t => t.Name).FirstOrDefaultAsync(cancellationToken) ?? "";
+        var stem = $"profit-and-loss-{from:yyyy-MM-dd}-to-{to:yyyy-MM-dd}";
+
+        if (string.Equals(format, "excel", StringComparison.OrdinalIgnoreCase))
+        {
+            using var wb = new XLWorkbook();
+            ProfitAndLossExport.BuildWorkbook(wb, report, tenantName);
+            using var ms = new MemoryStream();
+            wb.SaveAs(ms);
+            return File(ms.ToArray(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", stem + ".xlsx");
+        }
+
+        var pdf = new ProfitAndLossDocument(report, tenantName).GeneratePdf();
+        return File(pdf, "application/pdf", stem + ".pdf");
+    }
+
+    private async Task<ProfitAndLossResponse> BuildProfitAndLossAsync(
+        Guid tenantId, DateTimeOffset from, DateTimeOffset to,
+        DateTimeOffset? compareFrom, DateTimeOffset? compareTo, Guid? subAccountId,
+        CancellationToken cancellationToken)
+    {
+        var (prevFrom, prevTo) = compareFrom is { } cf && compareTo is { } ct
+            ? (cf, ct)
+            : ProfitAndLossCalculator.PreviousPeriod(from, to);
+
+        var currency = await db.Tenants.Where(t => t.Id == tenantId)
+            .Select(t => t.DefaultCurrency).FirstOrDefaultAsync(cancellationToken) ?? "PHP";
+
+        var current = await QueryPLLinesAsync(tenantId, from, to);
+        var previous = await QueryPLLinesAsync(tenantId, prevFrom, prevTo);
+
+        return ProfitAndLossCalculator.Build(current, previous, from, to, prevFrom, prevTo, currency, subAccountId);
     }
 
     // ── AR Aging ─────────────────────────────────────────────────────────────
@@ -241,6 +317,8 @@ public class ReportsController(
             filename);
     }
 
+    // Sends email to clients — stays owner-only even though report reads are open to Accountant/Viewer.
+    [Authorize(Policy = Policies.OwnerOnly)]
     [HttpPost("ar-aging/remind")]
     public async Task<IActionResult> SendReminders(
         [FromBody] BulkRemindRequest request,

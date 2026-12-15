@@ -37,6 +37,7 @@ import { ChartOfAccounts } from './pages/accounting/ChartOfAccounts'
 import { ReportsPage } from './pages/ReportsPage'
 import { ConsolidatedPLPage } from './pages/reports/ConsolidatedPL'
 import { ArAgingPage } from './pages/reports/ArAging'
+import { AiAnalysisPage } from './pages/reports/AiAnalysis'
 import { ApAgingPage } from './pages/reports/ApAging'
 import { ProfileSettingsPage } from './pages/settings/Profile'
 import { TeamSettingsPage } from './pages/settings/Team'
@@ -159,7 +160,7 @@ export default function App() {
             path="/reports/ai"
             element={
               <RequireRole action="view:reports" message="You don't have permission to access Reports">
-                <ReportsPage />
+                <AiAnalysisPage />
               </RequireRole>
             }
           />

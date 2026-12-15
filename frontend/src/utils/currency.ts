@@ -61,3 +61,9 @@ export function convertToPhp(centavos: number, currency: string, rates: Record<s
   const rate = rates[currency] ?? 1
   return Math.round(centavos * rate)
 }
+
+/** Like formatCurrency but puts the minus sign before the symbol: -₱1,250.00 (negatives are clearly marked). */
+export function formatSignedCurrency(centavos: number, currency: string): string {
+  const formatted = formatCurrency(Math.abs(centavos), currency)
+  return centavos < 0 ? `-${formatted}` : formatted
+}

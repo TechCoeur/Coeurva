@@ -259,10 +259,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(Policies.StaffOrAbove,    p => p.AddRequirements(new RoleRequirement(Role.Staff)));
     options.AddPolicy(Policies.ViewerOrAbove,   p => p.AddRequirements(new RoleRequirement(Role.Viewer)));
     options.AddPolicy(Policies.FinanceAccess,   p => p.AddRequirements(new RoleRequirement(Role.Accountant)));
+    options.AddPolicy(Policies.ReportsRead,     p => p.AddRequirements(new AnyOfRolesRequirement(Role.Owner, Role.Accountant, Role.Viewer)));
     options.AddPolicy(Policies.AdminOnly,       p => p.AddRequirements(new AdminRequirement()));
 });
 
 builder.Services.AddSingleton<IAuthorizationHandler, RoleRequirementHandler>();
+builder.Services.AddSingleton<IAuthorizationHandler, AnyOfRolesRequirementHandler>();
 builder.Services.AddSingleton<IAuthorizationHandler, AdminRequirementHandler>();
 
 // Integration-test hosts boot the whole app against a shared database. Background workers there only contend for
