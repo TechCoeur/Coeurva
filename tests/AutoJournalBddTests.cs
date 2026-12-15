@@ -304,6 +304,68 @@ public class AutoJournalBddTests
     }
 
     // ═════════════════════════════════════════════════════════════════════════
+    // CRVA-90 — Posting the same invoice twice yields exactly one entry
+    // ═════════════════════════════════════════════════════════════════════════
+
+    [SkippableFact]
+    public async Task Idempotent_PostingInvoiceJournalTwice_YieldsExactlyOneEntry()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+
+        var tenantId  = Guid.NewGuid();
+        var userId    = Guid.NewGuid();
+        var invoiceId = Guid.NewGuid();
+
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+
+        await SeedTenantAsync(conn, tenantId);
+        await SeedChartOfAccountsAsync(conn, tenantId);
+        await conn.ExecuteAsync(
+            """
+            INSERT INTO invoices
+                (id, tenant_id, invoice_number, amount, subtotal, tax_rate, tax_amount,
+                 discount_amount, fx_rate, status, issued_date, outstanding_balance,
+                 currency, is_deleted, created_at, updated_at)
+            VALUES
+                (@id, @tid, 'INV-2026-0003', 10000, 10000, 0, 0,
+                 0, 1, 'draft', now(), 10000,
+                 'PHP', false, now(), now())
+            """,
+            new { id = invoiceId, tid = tenantId });
+
+        try
+        {
+            var svc = BuildService(ConnectionString);
+
+            // A retry after a partial failure re-posts in a new transaction.
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                await using var tx = (NpgsqlTransaction)await conn.BeginTransactionAsync();
+                await svc.GenerateInvoiceJournalAsync(invoiceId, userId, tx);
+                await tx.CommitAsync();
+            }
+
+            Assert.Equal(1, await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM journal_entries WHERE tenant_id = @tid AND reference_type = 'invoice' AND reference_id = @ref AND is_deleted = false",
+                new { tid = tenantId, @ref = invoiceId }));
+
+            // The unique index is the backstop even if the pre-check were bypassed.
+            await using var tx2 = (NpgsqlTransaction)await conn.BeginTransactionAsync();
+            await Assert.ThrowsAsync<PostgresException>(() => conn.ExecuteAsync(
+                """
+                INSERT INTO journal_entries (id, tenant_id, entry_number, amount, entry_date, description, reference_type, reference_id,
+                                             is_posted, is_auto_generated, created_at, updated_at)
+                VALUES (@id, @tid, 'JE-DUP', 0, now(), 'dup', 'invoice', @ref, true, true, now(), now())
+                """, new { id = Guid.NewGuid(), tid = tenantId, @ref = invoiceId }, tx2));
+        }
+        finally
+        {
+            await CleanupTenantAsync(conn, tenantId);
+        }
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
     // Scenario 2 — Payment receipt generates Cash debit
     // ═════════════════════════════════════════════════════════════════════════
 
