@@ -42,14 +42,15 @@ public class AdminTenantActivityBddTests : IClassFixture<WebApplicationFactory<P
     // tests will return 404 and fail — swap in a real tenant ID as needed.
     private static readonly Guid KnownTenantId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
-    /// <summary>The fixture tenant is not created by these tests; skip (don't fail) against a database that lacks it.</summary>
+    /// <summary>Creates the fixture tenant when the database lacks it, so these tests run against any migrated database.</summary>
     private static void SkipUnlessKnownTenantExists()
     {
         using var conn = new Npgsql.NpgsqlConnection(Environment.GetEnvironmentVariable("DATABASE_URL"));
         conn.Open();
-        using var cmd = new Npgsql.NpgsqlCommand("SELECT EXISTS (SELECT 1 FROM tenants WHERE id = @id)", conn);
+        using var cmd = new Npgsql.NpgsqlCommand(
+            "INSERT INTO tenants (id, name, slug, created_at, updated_at) VALUES (@id, 'Fixture Tenant', 'fixture-tenant-0001', now(), now()) ON CONFLICT DO NOTHING", conn);
         cmd.Parameters.AddWithValue("id", KnownTenantId);
-        Skip.IfNot((bool)cmd.ExecuteScalar()!, $"Fixture tenant {KnownTenantId} not present in this database — skipping.");
+        cmd.ExecuteNonQuery();
     }
 
     public AdminTenantActivityBddTests(WebApplicationFactory<Program> factory)

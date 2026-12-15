@@ -456,4 +456,73 @@ public class InvoiceEmailDeliveryBddTests
             await CleanupAsync(conn, tenantId);
         }
     }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // CRVA-91 — double-click guard, end to end through the controller
+    // ═════════════════════════════════════════════════════════════════════════
+
+    private sealed class CountingEmailService : IEmailService
+    {
+        public int Count { get; private set; }
+        public Task SendAsync(EmailMessage message, CancellationToken ct = default) { Count++; return Task.CompletedTask; }
+    }
+
+    private sealed class FailingEmailService : IEmailService
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken ct = default) => throw new InvalidOperationException("smtp down");
+    }
+
+    private static InvoicesController BuildGuardedController(Guid tenantId, IEmailService emailService)
+    {
+        var controller = new InvoicesController(
+            new InvoiceRepository(BuildDapperContext(), new ChainHashService(BuildDapperContext()), new StubTenantContext(tenantId, "Acme Corp"), new InvoiceNumberService()),
+            new NoopAuditService(),
+            new StubTenantContext(tenantId, "Acme Corp"),
+            emailService,
+            new NoopAutoJournalService(),
+            new StubPdfService(),
+            null!,
+            BuildConfiguration(),
+            BuildDapperContext(),
+            new EmailSendGuard(BuildDapperContext()));
+
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", Guid.NewGuid().ToString())], "Test"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } };
+        return controller;
+    }
+
+    [SkippableFact]
+    public async Task SendInvoice_DoubleClick_SendsOneEmail_ExplicitResendSendsAnother_FailedSendCanBeRetried()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+        var (tenantId, invoiceId, _) = await SeedDraftInvoiceAsync(conn, "client@example.com");
+
+        try
+        {
+            var mail = new CountingEmailService();
+            var controller = BuildGuardedController(tenantId, mail);
+
+            Assert.IsType<OkObjectResult>(await controller.Send(invoiceId, request: null));
+            var second = Assert.IsType<OkObjectResult>(await controller.Send(invoiceId, request: null)); // double-click
+            Assert.Contains("duplicate", System.Text.Json.JsonSerializer.Serialize(second.Value));
+            Assert.Equal(1, mail.Count);
+
+            Assert.IsType<OkObjectResult>(await controller.Send(invoiceId, new SendInvoiceRequest(null, Resend: true)));
+            Assert.Equal(2, mail.Count);
+
+            // A send that fails releases the claim, so an immediate retry goes through.
+            await conn.ExecuteAsync("DELETE FROM email_log WHERE tenant_id = @TenantId", new { TenantId = tenantId });
+            var failing = BuildGuardedController(tenantId, new FailingEmailService());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => failing.Send(invoiceId, request: null));
+            Assert.IsType<OkObjectResult>(await controller.Send(invoiceId, request: null));
+            Assert.Equal(3, mail.Count);
+        }
+        finally
+        {
+            await conn.ExecuteAsync("DELETE FROM email_log WHERE tenant_id = @TenantId", new { TenantId = tenantId });
+            await CleanupAsync(conn, tenantId);
+        }
+    }
 }
