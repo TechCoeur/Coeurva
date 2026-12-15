@@ -91,13 +91,14 @@ public class AdminAuthBddTests
     {
         var principal = BuildPrincipal(
             new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
+            new Claim("aal", "aal2"),
             new Claim("email", "boon.quitoriano@gmail.com")
         );
 
         var result = await EvaluatePolicy(principal, Policies.AdminOnly);
 
         Assert.True(result.Succeeded,
-            "AdminOnly policy must succeed when techcoeur_admin = true is present");
+            "AdminOnly policy must succeed when techcoeur_admin = true and MFA (aal2) is present");
     }
 
     /// <summary>
@@ -284,7 +285,8 @@ public class AdminAuthBddTests
         // Real admin tokens from Supabase carry app_metadata.techcoeur_admin = true
         // and NO coeurva:tenant_role. The ViewerOrAbove policy checks tenant_role only.
         var adminOnlyPrincipal = BuildPrincipal(
-            new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true")
+            new Claim(CoeurvaClaimTypes.TechcoeurAdmin, "true"),
+            new Claim("aal", "aal2")
         );
 
         var adminResult  = await EvaluatePolicy(adminOnlyPrincipal, Policies.AdminOnly);

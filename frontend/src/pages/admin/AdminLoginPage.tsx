@@ -1,19 +1,13 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { hasAdminClaim, hasVerifiedMfa } from '../../lib/adminSession'
+import { useAdminAuth } from '../../contexts/AdminAuthContext'
 import techcoeurMark from '../../assets/TechCoeur.png'
-
-function hasAdminClaim(accessToken: string): boolean {
-  try {
-    const payload = JSON.parse(atob(accessToken.split('.')[1]))
-    return payload?.app_metadata?.techcoeur_admin === true
-  } catch {
-    return false
-  }
-}
 
 export function AdminLoginPage() {
   const navigate = useNavigate()
+  const { isAdmin, mfaVerified, loading: authLoading } = useAdminAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -38,11 +32,15 @@ export function AdminLoginPage() {
         return
       }
 
-      navigate('/admin/dashboard', { replace: true })
+      // Password accepted (aal1). The second factor is mandatory before any portal data loads.
+      navigate(hasVerifiedMfa(data.session.access_token) ? '/admin/dashboard' : '/admin/mfa', { replace: true })
     } finally {
       setLoading(false)
     }
   }
+
+  // Already fully signed in — skip the form.
+  if (!authLoading && isAdmin && mfaVerified) return <Navigate to="/admin/dashboard" replace />
 
   return (
     <div className="admin-login-wrap">
@@ -72,6 +70,7 @@ export function AdminLoginPage() {
               type="email"
               required
               autoFocus
+              autoComplete="username"
               value={email}
               onChange={e => setEmail(e.target.value)}
               className="form-input"
@@ -85,6 +84,7 @@ export function AdminLoginPage() {
               id="admin-password"
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={e => setPassword(e.target.value)}
               className="form-input"

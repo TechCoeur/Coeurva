@@ -39,6 +39,7 @@ vi.mock('../contexts/AdminAuthContext', () => ({
 type AdminAuthState = {
   session: object | null
   isAdmin: boolean
+  mfaVerified: boolean
   loading: boolean
   agentName: string | null
   agentEmail: string | null
@@ -49,6 +50,7 @@ function stubAdminAuth(overrides: Partial<AdminAuthState> = {}) {
   mockUseAdminAuth.mockReturnValue({
     session: null,
     isAdmin: false,
+    mfaVerified: false,
     loading: false,
     agentName: null,
     agentEmail: null,
@@ -75,6 +77,10 @@ function renderGuardedRoute(initialPath: string, protectedContent: React.ReactNo
         <Route
           path="/admin/login"
           element={<div data-testid="admin-login-page">Admin Login</div>}
+        />
+        <Route
+          path="/admin/mfa"
+          element={<div data-testid="admin-mfa-page">Admin MFA</div>}
         />
         {/* Tenant route — must be unaffected by admin auth */}
         <Route
@@ -167,6 +173,7 @@ describe('Scenario 3 — Unauthenticated user is redirected', () => {
     stubAdminAuth({
       session: { access_token: 'admin-jwt' },
       isAdmin: true,
+      mfaVerified: true,
       agentName: 'Support Agent',
     })
 
@@ -177,6 +184,33 @@ describe('Scenario 3 — Unauthenticated user is redirected', () => {
 
     expect(screen.getByTestId('admin-dashboard')).toBeInTheDocument()
     expect(screen.queryByTestId('admin-login-page')).not.toBeInTheDocument()
+  })
+})
+
+// ── Scenario 6 — Admin must complete MFA ─────────────────────────────────────
+
+describe('Scenario 6 — password-only admin sessions are sent to the MFA step', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('redirects an admin without MFA to /admin/mfa and renders no portal content', () => {
+    stubAdminAuth({ session: { access_token: 'admin-aal1' }, isAdmin: true, mfaVerified: false })
+
+    renderGuardedRoute(
+      '/admin/tenants',
+      <div data-testid="admin-tenants">Tenants</div>,
+    )
+
+    expect(screen.getByTestId('admin-mfa-page')).toBeInTheDocument()
+    expect(screen.queryByTestId('admin-tenants')).not.toBeInTheDocument()
+  })
+
+  it('still sends a non-admin to /admin/login, not the MFA step', () => {
+    stubAdminAuth({ session: { access_token: 'tenant-jwt' }, isAdmin: false, mfaVerified: false })
+
+    renderGuardedRoute('/admin/tenants', <div data-testid="admin-tenants">Tenants</div>)
+
+    expect(screen.getByTestId('admin-login-page')).toBeInTheDocument()
+    expect(screen.queryByTestId('admin-mfa-page')).not.toBeInTheDocument()
   })
 })
 
@@ -252,7 +286,7 @@ describe('Scenario 5 — /admin/* guarded; other routes unaffected', () => {
   })
 
   it('grants access to all /admin/* routes when the admin claim is present', () => {
-    stubAdminAuth({ session: { access_token: 'admin-jwt' }, isAdmin: true })
+    stubAdminAuth({ session: { access_token: 'admin-jwt' }, isAdmin: true, mfaVerified: true })
 
     const adminRoutes = [
       '/admin/dashboard',

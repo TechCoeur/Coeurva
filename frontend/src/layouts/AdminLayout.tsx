@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type React from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAdminAuth } from '../contexts/AdminAuthContext'
 import { ToastProvider } from '../contexts/ToastContext'
 import techcoeurMark from '../assets/TechCoeur.png'
@@ -80,6 +80,24 @@ const portalAdminNavItems: NavItem[] = [
   },
 ]
 
+const PAGE_TITLES: [prefix: string, title: string][] = [
+  ['/admin/dashboard', 'Dashboard'],
+  ['/admin/tenants', 'Coeurva Tenants'],
+  ['/admin/onboarding', 'Onboarding'],
+  ['/admin/errors', 'Error Log'],
+  ['/admin/activity', 'Activity Log'],
+  ['/admin/portal-users', 'Portal Users'],
+  ['/admin/health', 'System Health'],
+  ['/admin/infrastructure', 'System Health'],
+]
+
+function pageTitle(pathname: string) {
+  return PAGE_TITLES.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? 'Support Portal'
+}
+
+type PortalRole = 'admin' | 'support_agent'
+const ROLE_LABEL: Record<PortalRole, string> = { admin: 'Portal Admin', support_agent: 'Support Agent' }
+
 function agentInitials(name: string) {
   return name.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase()
 }
@@ -89,6 +107,24 @@ export function AdminLayout() {
   const navigate = useNavigate()
   const [errorCount,  setErrorCount]  = useState(0)
   const [ticketCount, setTicketCount] = useState(0)
+  const [portalRole, setPortalRole] = useState<PortalRole | null>(null)
+  const [navOpen, setNavOpen] = useState(false)
+  const location = useLocation()
+
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => {
+    setNavOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!session) return
+    fetch(`${import.meta.env.VITE_API_URL}/api/admin/me`, {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.portalRole) setPortalRole(d.portalRole as PortalRole) })
+      .catch(() => {})
+  }, [session])
 
   useEffect(() => {
     if (!session) return
@@ -115,8 +151,8 @@ export function AdminLayout() {
 
   return (
     <ToastProvider>
-    <div className="admin-shell">
-      <aside className="admin-sidebar">
+    <div className={`admin-shell${navOpen ? ' admin-shell--nav-open' : ''}`}>
+      <aside className="admin-sidebar" id="admin-sidebar">
         {/* Logo */}
         <div className="admin-sidebar-header">
           <div className="admin-collab-lockup">
@@ -138,7 +174,7 @@ export function AdminLayout() {
           <div className="admin-agent-avatar">{agentInitials(displayName)}</div>
           <div className="admin-agent-info">
             <div className="admin-agent-name">{displayName}</div>
-            <span className="admin-role-badge admin-role-badge--agent">Support Agent</span>
+            <span className="admin-role-badge admin-role-badge--agent">{portalRole ? ROLE_LABEL[portalRole] : '…'}</span>
           </div>
         </div>
 
@@ -158,6 +194,7 @@ export function AdminLayout() {
             </NavLink>
           ))}
 
+          {portalRole === 'admin' && (
           <div className="admin-nav-group">
             <div className="admin-nav-group-label">PORTAL ADMIN</div>
             {portalAdminNavItems.map(({ to, label, icon }) => (
@@ -171,6 +208,7 @@ export function AdminLayout() {
               </NavLink>
             ))}
           </div>
+          )}
         </nav>
 
         {/* Footer */}
@@ -192,9 +230,29 @@ export function AdminLayout() {
         </div>
       </aside>
 
+      {navOpen && <div className="admin-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+
       <div className="admin-main">
         <header className="admin-topbar">
-          <span className="admin-topbar-label">TechCoeur Support Portal</span>
+          <button
+            type="button"
+            className="admin-menu-button"
+            aria-label="Toggle navigation"
+            aria-expanded={navOpen}
+            aria-controls="admin-sidebar"
+            onClick={() => setNavOpen(o => !o)}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <h1 className="admin-topbar-title">{pageTitle(location.pathname)}</h1>
+          <span className="admin-topbar-secure" title="Signed in with two-step verification">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
+            </svg>
+            MFA verified
+          </span>
         </header>
         <main className="admin-content">
           <Outlet />

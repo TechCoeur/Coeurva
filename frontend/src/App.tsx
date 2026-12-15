@@ -3,6 +3,8 @@ import { AdminAuthProvider } from './contexts/AdminAuthContext'
 import { AdminAuthGuard } from './components/auth/AdminAuthGuard'
 import { AdminLayout } from './layouts/AdminLayout'
 import { AdminLoginPage } from './pages/admin/AdminLoginPage'
+import { AdminMfaPage } from './pages/admin/AdminMfaPage'
+import { AdminComingSoonPage } from './pages/admin/AdminComingSoonPage'
 import { AdminForgotPasswordPage } from './pages/admin/AdminForgotPasswordPage'
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
 import { HealthPage } from './pages/admin/HealthPage'
@@ -73,20 +75,29 @@ export default function App() {
         >
           <Route index element={<Navigate to="/admin/dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboardPage />} />
-          {/* Remaining admin pages are stubs — routes reserved for future pages */}
           <Route path="infrastructure" element={<HealthPage />} />
           <Route path="health" element={<HealthPage />} />
           <Route path="tenants" element={<TenantsPage />} />
           <Route path="tenants/:tenantId" element={<TenantProfilePage />} />
-          <Route path="errors" element={<AdminDashboardPage />} />
-          <Route path="activity" element={<AdminDashboardPage />} />
+          <Route path="errors" element={<AdminComingSoonPage title="Error Log" hint="Recent errors are listed on the dashboard." />} />
+          <Route path="activity" element={<AdminComingSoonPage title="Activity Log" hint="Per-tenant and per-agent activity is on their profile pages." />} />
           <Route path="portal-users" element={<PortalUsersPage />} />
           <Route path="portal-users/:userId" element={<AgentDetailPage />} />
           <Route path="onboarding-tickets" element={<OnboardingTicketsPage />} />
           <Route path="onboarding-tickets/:ticketId" element={<OnboardingTicketDetailPage />} />
           <Route path="onboarding-pending" element={<OnboardingPendingPage />} />
           <Route path="onboarding-cancelled" element={<OnboardingCancelledPage />} />
+          <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
         </Route>
+
+        <Route
+          path="/admin/mfa"
+          element={
+            <AdminAuthProvider>
+              <AdminMfaPage />
+            </AdminAuthProvider>
+          }
+        />
 
         <Route
           path="/admin/login"

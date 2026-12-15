@@ -38,7 +38,7 @@ export async function mockSupabaseSession(page: Page, overrides: Record<string, 
  * so AdminAuthContext's hasAdminClaim() passes without a real Supabase call.
  */
 export async function mockAdminSession(page: Page, overrides: Record<string, unknown> = {}) {
-  // Build a minimal JWT whose payload satisfies hasAdminClaim()
+  // Build a minimal JWT whose payload satisfies hasAdminClaim() / hasVerifiedMfa()
   const makeAdminJwt = () => {
     // Use standard base64 (not base64url) — the browser's atob() in hasAdminClaim()
     // requires standard base64 with +/= chars, not the URL-safe -/_ variant.
@@ -49,6 +49,7 @@ export async function mockAdminSession(page: Page, overrides: Record<string, unk
       sub: 'admin-test-id',
       email: 'agent@techcoeur.com',
       app_metadata: { techcoeur_admin: true },
+      aal: 'aal2', // MFA-verified session; aal1 would be redirected to /admin/mfa
       exp: Math.floor(Date.now() / 1000) + 3600,
     })
     return `${header}.${payload}.fake-signature`

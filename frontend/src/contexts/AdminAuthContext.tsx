@@ -23,6 +23,7 @@ function useAdminBranding() {
   }, [])
 }
 import { supabase } from '../lib/supabase'
+import { ADMIN_IDLE_TIMEOUT_MINUTES, hasAdminClaim, hasVerifiedMfa } from '../lib/adminSession'
 import type { Session } from '@supabase/supabase-js'
 
 interface AdminAuthState {
@@ -30,24 +31,18 @@ interface AdminAuthState {
   agentName: string | null
   agentEmail: string | null
   isAdmin: boolean
+  /** True once the session has passed the second factor (aal2). */
+  mfaVerified: boolean
   loading: boolean
 }
 
 interface AdminAuthContextValue extends AdminAuthState {
   signOut: () => Promise<void>
+  /** Re-read the session, e.g. after the MFA step upgraded the token. */
+  refresh: () => Promise<void>
 }
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null)
-
-function hasAdminClaim(session: Session): boolean {
-  try {
-    // Supabase stores custom claims in app_metadata, accessible via JWT payload
-    const payload = JSON.parse(atob(session.access_token.split('.')[1]))
-    return payload?.app_metadata?.techcoeur_admin === true
-  } catch {
-    return false
-  }
-}
 
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   useAdminBranding()
@@ -57,20 +52,22 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     agentName: null,
     agentEmail: null,
     isAdmin: false,
+    mfaVerified: false,
     loading: true,
   })
 
   const resolve = useCallback(async (session: Session | null) => {
     if (!session) {
-      setState({ session: null, agentName: null, agentEmail: null, isAdmin: false, loading: false })
+      setState({ session: null, agentName: null, agentEmail: null, isAdmin: false, mfaVerified: false, loading: false })
       return
     }
-    const isAdmin = hasAdminClaim(session)
+    const isAdmin = hasAdminClaim(session.access_token)
     setState({
       session,
       agentName: session.user.user_metadata?.full_name ?? session.user.email ?? null,
       agentEmail: session.user.email ?? null,
       isAdmin,
+      mfaVerified: isAdmin && hasVerifiedMfa(session.access_token),
       loading: false,
     })
   }, [])
@@ -88,8 +85,31 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut()
   }, [])
 
+  const refresh = useCallback(async () => {
+    const { data } = await supabase.auth.refreshSession()
+    await resolve(data.session)
+  }, [resolve])
+
+  // Idle timeout: sign out an unattended portal session (it exposes cross-tenant data).
+  const signedIn = state.session !== null
+  useEffect(() => {
+    if (!signedIn) return
+    const limitMs = ADMIN_IDLE_TIMEOUT_MINUTES * 60 * 1000
+    let timer = setTimeout(() => void signOut(), limitMs)
+    const reset = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => void signOut(), limitMs)
+    }
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'] as const
+    events.forEach(e => document.addEventListener(e, reset, { passive: true }))
+    return () => {
+      clearTimeout(timer)
+      events.forEach(e => document.removeEventListener(e, reset))
+    }
+  }, [signedIn, signOut])
+
   return (
-    <AdminAuthContext.Provider value={{ ...state, signOut }}>
+    <AdminAuthContext.Provider value={{ ...state, signOut, refresh }}>
       {children}
     </AdminAuthContext.Provider>
   )

@@ -211,25 +211,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
-            OnMessageReceived = ctx =>
-            {
-                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                var auth = ctx.Request.Headers.Authorization.ToString();
-                log.LogWarning("JWT OnMessageReceived: Authorization = {Auth}",
-                    string.IsNullOrEmpty(auth) ? "(missing)" : auth[..Math.Min(30, auth.Length)] + "…");
-                return Task.CompletedTask;
-            },
-            OnTokenValidated = ctx =>
-            {
-                var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                var sub = ctx.Principal?.FindFirst("sub")?.Value ?? "(no sub claim)";
-                log.LogWarning("JWT OnTokenValidated: sub = {Sub}", sub);
-                return Task.CompletedTask;
-            },
             OnAuthenticationFailed = ctx =>
             {
                 var log = ctx.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>();
-                log.LogError(ctx.Exception, "JWT authentication failed: {Message}", ctx.Exception.Message);
+                // Warning, not Error: expired/invalid tokens are routine client behaviour.
+                // Never log the token or Authorization header itself.
+                log.LogWarning("JWT authentication failed: {Message}", ctx.Exception.Message);
                 return Task.CompletedTask;
             },
             OnForbidden = ctx =>
@@ -241,10 +228,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 if (ctx.Request.Path.StartsWithSegments("/api/admin"))
                 {
                     ctx.Response.ContentType = "application/json";
+                    // Distinguish "admin without MFA" so the portal can send the agent to the MFA step.
+                    var needsMfa = AdminRequirementHandler.HasAdminFlag(ctx.HttpContext.User)
+                                   && !AdminRequirementHandler.HasVerifiedMfa(ctx.HttpContext.User);
                     var adminBody = System.Text.Json.JsonSerializer.Serialize(new
                     {
                         error  = "Forbidden",
-                        detail = "Admin access required"
+                        detail = needsMfa ? "mfa_required" : "Admin access required"
                     });
                     return ctx.Response.WriteAsync(adminBody);
                 }
@@ -324,6 +314,23 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+
+// Baseline security headers on every response; admin API responses are never cached
+// (they contain cross-tenant data and must not linger in browser or proxy caches).
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.OnStarting(() =>
+    {
+        var h = ctx.Response.Headers;
+        h["X-Content-Type-Options"] = "nosniff";
+        h["X-Frame-Options"] = "DENY";
+        h["Referrer-Policy"] = "no-referrer";
+        if (ctx.Request.Path.StartsWithSegments("/api/admin"))
+            h["Cache-Control"] = "no-store";
+        return Task.CompletedTask;
+    });
+    await next();
+});
 app.UseSerilogRequestLogging(opts =>
 {
     opts.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";

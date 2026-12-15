@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -24,9 +26,14 @@ public sealed class AdminApiKeyAttribute : Attribute, IAuthorizationFilter
             return;
         }
 
-        var provided = context.HttpContext.Request.Headers["X-Admin-Api-Key"].FirstOrDefault();
+        var provided = context.HttpContext.Request.Headers["X-Admin-Api-Key"].FirstOrDefault() ?? string.Empty;
 
-        if (!string.Equals(provided, expected, StringComparison.Ordinal))
+        // Constant-time comparison so response timing cannot be used to guess the key.
+        var matches = CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(provided),
+            Encoding.UTF8.GetBytes(expected));
+
+        if (!matches)
             context.Result = new UnauthorizedObjectResult(new { error = "Invalid or missing X-Admin-Api-Key header." });
     }
 }
