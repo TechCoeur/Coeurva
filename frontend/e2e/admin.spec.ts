@@ -484,8 +484,8 @@ test.describe('Admin portal — authenticated', () => {
     // the shape that page expects.
     const stubs: { route: string; mock: unknown }[] = [
       { route: '/admin/infrastructure', mock: HEALTH_MOCK },
-      { route: '/admin/errors', mock: DASHBOARD_MOCK },
-      { route: '/admin/activity', mock: DASHBOARD_MOCK },
+      { route: '/admin/errors', mock: { items: [], total: 0, page: 1, pageSize: 25, grouped: true } },
+      { route: '/admin/activity', mock: { items: [], total: 0, page: 1, pageSize: 25, canExport: false } },
       { route: '/admin/portal-users', mock: PORTAL_USERS_MOCK },
     ]
 
