@@ -87,7 +87,12 @@ public sealed class PaymentRecorder(IAutoJournalService autoJournalService) : IP
             ? $"PAY-{invoice.InvoiceNumber}-{paymentId.ToString("N")[..6].ToUpperInvariant()}"
             : command.ReferenceNumber.Trim();
 
-        await conn.ExecuteAsync(
+        // Savepoint so a unique-violation from a concurrent duplicate delivery (CRVA-88) doesn't abort the caller's transaction.
+        const string savepoint = "payment_insert";
+        await conn.ExecuteAsync(new CommandDefinition($"SAVEPOINT {savepoint}", transaction: tx, cancellationToken: cancellationToken));
+        try
+        {
+            await conn.ExecuteAsync(
             new CommandDefinition(
                 """
                 INSERT INTO payments
@@ -116,6 +121,18 @@ public sealed class PaymentRecorder(IAutoJournalService autoJournalService) : IP
                     command.ProviderPaymentId,
                     command.RecordedBy,
                 }, tx, cancellationToken: cancellationToken));
+        await conn.ExecuteAsync(new CommandDefinition($"RELEASE SAVEPOINT {savepoint}", transaction: tx, cancellationToken: cancellationToken));
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && command.ProviderPaymentId is not null)
+        {
+            await conn.ExecuteAsync(new CommandDefinition($"ROLLBACK TO SAVEPOINT {savepoint}", transaction: tx, cancellationToken: cancellationToken));
+            var winner = await conn.ExecuteScalarAsync<Guid?>(
+                new CommandDefinition(
+                    "SELECT id FROM payments WHERE provider = @Provider AND provider_payment_id = @Pid",
+                    new { command.Provider, Pid = command.ProviderPaymentId }, tx, cancellationToken: cancellationToken));
+            return new RecordPaymentResult(
+                RecordPaymentOutcome.Duplicate, winner, invoice.Status, invoice.AmountPaid, invoice.OutstandingBalance);
+        }
 
         var newOutstanding = invoice.OutstandingBalance - command.Amount;
         var fullyPaid = newOutstanding == 0m;
