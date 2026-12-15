@@ -28,6 +28,10 @@ import { ClientDetail } from './pages/clients/ClientDetail'
 import { PayInvoice } from './pages/pay/PayInvoice'
 import { PaymentSuccess } from './pages/pay/PaymentSuccess'
 import { PaymentsPage } from './pages/PaymentsPage'
+import { BillsPage } from './pages/bills/BillsPage'
+import { BillFormPage } from './pages/bills/BillFormPage'
+import { BillDetailPage } from './pages/bills/BillDetailPage'
+import { VendorsPage } from './pages/vendors/VendorsPage'
 import { AccountingPage } from './pages/AccountingPage'
 import { NewJournalEntry } from './pages/accounting/NewJournalEntry'
 import { JournalEntryDetail } from './pages/accounting/JournalEntryDetail'
@@ -144,6 +148,11 @@ export default function App() {
           <Route path="/clients" element={<ClientList />} />
           <Route path="/clients/:id" element={<ClientDetail />} />
           <Route path="/payments" element={<PaymentsPage />} />
+          <Route path="/bills" element={<RequireRole action="view:bills" message="You don't have permission to view bills"><BillsPage /></RequireRole>} />
+          <Route path="/bills/new" element={<RequireRole action="create:bill" message="You don't have permission to create bills"><BillFormPage /></RequireRole>} />
+          <Route path="/bills/:id" element={<RequireRole action="view:bills" message="You don't have permission to view bills"><BillDetailPage /></RequireRole>} />
+          <Route path="/bills/:id/edit" element={<RequireRole action="create:bill" message="You don't have permission to edit bills"><BillFormPage /></RequireRole>} />
+          <Route path="/vendors" element={<RequireRole action="view:bills" message="You don't have permission to view vendors"><VendorsPage /></RequireRole>} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/accounting/new" element={<NewJournalEntry />} />
           <Route path="/accounting/ledger" element={<GeneralLedger />} />
