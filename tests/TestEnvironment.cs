@@ -14,6 +14,8 @@ internal static class TestEnvironment
     {
         // Test hosts must not start Hangfire workers / hosted services against the shared database.
         Environment.SetEnvironmentVariable("DISABLE_BACKGROUND_JOBS", "true");
+        // The shared test database is already migrated; parallel hosts must not all run MigrateAsync against it.
+        Environment.SetEnvironmentVariable("DISABLE_AUTO_MIGRATE", "true");
 
         foreach (var name in new[] { "DATABASE_URL", "TEST_DATABASE_URL", "CONNECTION_STRING" })
         {

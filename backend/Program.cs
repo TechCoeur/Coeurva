@@ -406,8 +406,11 @@ app.MapControllers();
 
 // Auto-apply pending EF Core migrations at startup.
 // Runs before Render marks the service healthy, so traffic never hits a stale schema.
-using (var scope = app.Services.CreateScope())
+// Test hosts (DISABLE_AUTO_MIGRATE) share an already-migrated database; dozens of parallel hosts all migrating
+// contend on the migration history table and time out.
+if (!app.Configuration.GetValue<bool>("DISABLE_AUTO_MIGRATE"))
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
 }
