@@ -12,6 +12,12 @@ public interface IRecurringScheduleRepository
     Task<IEnumerable<RecurringSchedule>> GetAllAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task<bool> UpdateAsync(Guid id, Guid tenantId, string? status, string? frequency, CancellationToken cancellationToken = default);
     Task<IEnumerable<RecurringSchedule>> GetDueAsync(DateOnly asOf, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Locks one due schedule (<c>FOR UPDATE SKIP LOCKED</c>) for the caller's transaction. Returns null when another
+    /// worker holds it, or when it already ran / was paused / deleted since <paramref name="expectedNextRunDate"/> was read (CRVA-89).
+    /// </summary>
+    Task<RecurringSchedule?> ClaimDueAsync(Guid id, DateOnly expectedNextRunDate, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default);
     Task AdvanceNextRunDateAsync(Guid id, DateOnly nextRunDate, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default);
     Task<bool> SoftDeleteAsync(Guid id, Guid tenantId, Guid deletedBy, CancellationToken cancellationToken = default);
 }
@@ -119,6 +125,20 @@ public class RecurringScheduleRepository(DapperContext dapperContext) : IRecurri
             new CommandDefinition(
                 "UPDATE recurring_schedules SET next_run_date = @NextRunDate, updated_at = NOW() WHERE id = @Id",
                 new { Id = id, NextRunDate = nextRunDate },
+                transaction,
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task<RecurringSchedule?> ClaimDueAsync(Guid id, DateOnly expectedNextRunDate, NpgsqlConnection connection, NpgsqlTransaction transaction, CancellationToken cancellationToken = default)
+    {
+        return await connection.QuerySingleOrDefaultAsync<RecurringSchedule>(
+            new CommandDefinition(
+                """
+                SELECT * FROM recurring_schedules
+                WHERE id = @Id AND next_run_date = @Expected AND status = 'active' AND is_deleted = false
+                FOR UPDATE SKIP LOCKED
+                """,
+                new { Id = id, Expected = expectedNextRunDate },
                 transaction,
                 cancellationToken: cancellationToken));
     }

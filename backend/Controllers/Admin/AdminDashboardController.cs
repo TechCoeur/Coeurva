@@ -67,19 +67,19 @@ public class AdminDashboardController(DapperContext dapperContext) : ControllerB
             """
             -- 1. Stats
             SELECT
-                COUNT(*)::int                                                       AS TotalTenants,
-                COUNT(*) FILTER (
+                COUNT(DISTINCT t.id)::int                                           AS TotalTenants,
+                COUNT(DISTINCT t.id) FILTER (
                     WHERE t.created_at >= NOW() - INTERVAL '7 days'
                 )::int                                                              AS NewThisWeek,
                 COUNT(DISTINCT tu.tenant_id) FILTER (
                     WHERE au.last_sign_in_at >= NOW() - INTERVAL '30 days'
                     AND t.onboarding_completed = true
                 )::int                                                              AS ActiveLast30Days,
-                COUNT(*) FILTER (WHERE t.onboarding_completed = true)::int        AS TotalTenantsForPct,
+                COUNT(DISTINCT t.id) FILTER (WHERE t.onboarding_completed = true)::int AS TotalTenantsForPct,
                 (SELECT COUNT(*)::int FROM public.app_errors
                  WHERE http_status IS NULL
                    AND occurred_at >= NOW() - INTERVAL '24 hours')                 AS FailedJobsLast24H,
-                COUNT(*) FILTER (WHERE t.onboarding_completed = false)::int       AS PendingOnboarding,
+                COUNT(DISTINCT t.id) FILTER (WHERE t.onboarding_completed = false)::int AS PendingOnboarding,
                 (SELECT COUNT(*)::int FROM public.onboarding_cancellations)        AS CancelledOnboarding,
                 (SELECT COUNT(*)::int FROM public.tenants
                  WHERE created_at >= NOW() - INTERVAL '30 days')                   AS Last30

@@ -5,11 +5,13 @@ interface Props {
   invoiceId: string
   invoiceNumber: string
   clientEmail: string
+  /** True when the invoice was already sent: a deliberate resend bypasses the duplicate-email guard (CRVA-91). */
+  resend?: boolean
   onClose: () => void
   onSent: () => void
 }
 
-export function SendInvoiceModal({ invoiceId, invoiceNumber, clientEmail, onClose, onSent }: Props) {
+export function SendInvoiceModal({ invoiceId, invoiceNumber, clientEmail, resend = false, onClose, onSent }: Props) {
   const [message, setMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -21,6 +23,7 @@ export function SendInvoiceModal({ invoiceId, invoiceNumber, clientEmail, onClos
     try {
       await apiClient.post(`/invoices/${invoiceId}/send`, {
         message: message.trim() || null,
+        resend,
       })
       onSent()
       onClose()

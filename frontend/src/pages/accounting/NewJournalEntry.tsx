@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { AccountSelector } from '../../components/accounting/AccountSelector'
 import { apiClient } from '../../services/apiClient'
+import { idempotencyHeaders, useIdempotencyKey } from '../../hooks/useIdempotencyKey'
 
 const lineSchema = z.object({
   accountId:    z.string().uuid('Select an account'),
@@ -34,6 +35,7 @@ function parseCentavos(v: string): number {
 }
 
 export function NewJournalEntry() {
+  const idempotency = useIdempotencyKey()
   const navigate = useNavigate()
 
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormValues>({
@@ -69,7 +71,8 @@ export function NewJournalEntry() {
       })),
     }
 
-    const res = await apiClient.post<{ id: string; entryNumber: string }>('/journal-entries', payload)
+    const res = await apiClient.post<{ id: string; entryNumber: string }>('/journal-entries', payload, idempotencyHeaders(idempotency.keyFor(payload)))
+    idempotency.reset()
     navigate(`/accounting/${res.data.id}`)
   }
 

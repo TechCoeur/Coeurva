@@ -1,3 +1,4 @@
+using Coeurva.Api.Infrastructure;
 using System.Security.Claims;
 using Coeurva.Api.Authorization;
 using Coeurva.Api.DTOs.Invoices;
@@ -23,7 +24,8 @@ public class InvoicesController(
     IPdfService pdfService,
     ICurrencyService currencyService,
     IConfiguration configuration,
-    Infrastructure.DapperContext dapperContext) : ControllerBase
+    Infrastructure.DapperContext dapperContext,
+    IEmailSendGuard? emailSendGuard = null) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetAll(
@@ -105,6 +107,7 @@ public class InvoicesController(
 
     [HttpPost]
     [Authorize(Policy = Policies.AccountantOrAbove)]
+    [Idempotent]
     public async Task<IActionResult> Create(
         [FromBody] CreateInvoiceRequest request,
         CancellationToken cancellationToken = default)
@@ -241,6 +244,15 @@ public class InvoicesController(
         if (!IsValidEmail(contactEmail))
             return UnprocessableEntity(new { error = "Client email address is invalid or missing." });
 
+        // Drop an accidental duplicate (double-click / retried request) before doing any work; an explicit resend goes through.
+        var claimed = emailSendGuard is null || await emailSendGuard.TryClaimAsync(
+            tenantId, EmailTypes.InvoiceDelivery, id.ToString(), contactEmail!, EmailSendGuard.DefaultWindow,
+            force: request?.Resend == true, cancellationToken);
+        if (!claimed)
+            return Ok(new { sent = true, duplicate = true });
+
+        try
+        {
         var pdfBytes = await pdfService.GenerateInvoicePdfAsync(id, tenantId, cancellationToken);
 
         var businessName = tenantContext.Tenant?.Name ?? "Coeurva";
@@ -270,6 +282,14 @@ public class InvoicesController(
             HtmlBody: html,
             Attachments: [new EmailAttachment($"{invoice.InvoiceNumber}.pdf", pdfBytes, "application/pdf")]
         ), cancellationToken);
+        }
+        catch
+        {
+            // The email never went out, so a retry must not be mistaken for a duplicate.
+            if (emailSendGuard is not null)
+                await emailSendGuard.ReleaseAsync(tenantId, EmailTypes.InvoiceDelivery, id.ToString(), contactEmail!, CancellationToken.None);
+            throw;
+        }
 
         using var conn = (NpgsqlConnection)dapperContext.CreateConnection();
         await conn.OpenAsync(cancellationToken);

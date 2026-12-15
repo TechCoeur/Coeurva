@@ -130,7 +130,8 @@ public class TeamInvitationBddTests
     private static TeamController BuildTeamController(
         AppDbContext db,
         IEmailService? email = null,
-        IConfiguration? config = null)
+        IConfiguration? config = null,
+        IEmailSendGuard? sendGuard = null)
     {
         config ??= new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -147,7 +148,8 @@ public class TeamInvitationBddTests
             email ?? new CapturingEmailService(),
             config,
             new HttpClient(),
-            NullLogger<TeamController>.Instance);
+            NullLogger<TeamController>.Instance,
+            sendGuard);
 
         controller.ControllerContext = new ControllerContext
         {
@@ -202,6 +204,87 @@ public class TeamInvitationBddTests
         db.TenantInvites.Add(invite);
         db.SaveChanges();
         return invite;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // CRVA-91 — Rapid duplicate invitation requests send one email
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Same semantics as EmailSendGuard (one send per key per window) without a database.</summary>
+    private sealed class InMemoryEmailGuard : IEmailSendGuard
+    {
+        private readonly Dictionary<(Guid, string, string, string), DateTime> _sent = [];
+        public DateTime Now { get; set; } = DateTime.UtcNow;
+
+        public Task<bool> TryClaimAsync(Guid tenantId, string type, string entityId, string recipient, TimeSpan window, bool force = false, CancellationToken ct = default)
+        {
+            var key = (tenantId, type, entityId, recipient.ToLowerInvariant());
+            if (!force && _sent.TryGetValue(key, out var at) && Now - at < window)
+                return Task.FromResult(false);
+            _sent[key] = Now;
+            return Task.FromResult(true);
+        }
+
+        public Task ReleaseAsync(Guid tenantId, string type, string entityId, string recipient, CancellationToken ct = default)
+        {
+            _sent.Remove((tenantId, type, entityId, recipient.ToLowerInvariant()));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FailingEmailService : IEmailService
+    {
+        public Task SendAsync(EmailMessage message, CancellationToken ct = default) => throw new InvalidOperationException("smtp down");
+    }
+
+    [Fact]
+    public async Task Crva91_DoubleClickInvite_SendsOneEmail_AndKeepsFirstInviteValid()
+    {
+        using var db = BuildDb();
+        var emailSvc = new CapturingEmailService();
+        var controller = BuildTeamController(db, email: emailSvc, sendGuard: new InMemoryEmailGuard());
+
+        var first  = await controller.CreateInvitation(new CreateInvitationRequest("new.hire@example.com", "accountant"), CancellationToken.None);
+        var second = await controller.CreateInvitation(new CreateInvitationRequest("New.Hire@example.com", "accountant"), CancellationToken.None);
+
+        Assert.IsType<CreatedAtActionResult>(first);
+        Assert.IsType<OkObjectResult>(second);          // duplicate: no new invite, no new email
+        Assert.Single(emailSvc.Sent);
+        var invites = db.TenantInvites.Where(i => i.Email == "new.hire@example.com").ToList();
+        Assert.Single(invites);                         // the emailed link was not cancelled by the duplicate
+        Assert.Equal("pending", invites[0].Status);
+    }
+
+    [Fact]
+    public async Task Crva91_InviteAgainAfterWindow_IsAnExplicitResend_AndStillWorks()
+    {
+        using var db = BuildDb();
+        var emailSvc = new CapturingEmailService();
+        var guard = new InMemoryEmailGuard();
+        var controller = BuildTeamController(db, email: emailSvc, sendGuard: guard);
+
+        await controller.CreateInvitation(new CreateInvitationRequest("new.hire@example.com", "accountant"), CancellationToken.None);
+        guard.Now = guard.Now.AddMinutes(5); // user deliberately invites again later
+        var again = await controller.CreateInvitation(new CreateInvitationRequest("new.hire@example.com", "accountant"), CancellationToken.None);
+
+        Assert.IsType<CreatedAtActionResult>(again);
+        Assert.Equal(2, emailSvc.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Crva91_FailedInviteEmail_ReleasesGuard_SoRetrySends()
+    {
+        using var db = BuildDb();
+        var guard = new InMemoryEmailGuard();
+        var failing = BuildTeamController(db, email: new FailingEmailService(), sendGuard: guard);
+        await failing.CreateInvitation(new CreateInvitationRequest("new.hire@example.com", "accountant"), CancellationToken.None);
+
+        var emailSvc = new CapturingEmailService();
+        var retry = BuildTeamController(db, email: emailSvc, sendGuard: guard);
+        var result = await retry.CreateInvitation(new CreateInvitationRequest("new.hire@example.com", "accountant"), CancellationToken.None);
+
+        Assert.IsType<CreatedAtActionResult>(result);
+        Assert.Single(emailSvc.Sent);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

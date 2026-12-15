@@ -421,6 +421,64 @@ public class PaymentGatewayBddTests
         }
     }
 
+    /// <summary>CRVA-88: two deliveries of the same provider payment race past the SELECT; the loser must get Duplicate, not a 500.</summary>
+    [SkippableFact]
+    public async Task Recorder_ConcurrentSameProviderPaymentId_OnePayment_LoserIsDuplicate()
+    {
+        Skip.If(ConnectionString is null, "TEST_DATABASE_URL not set — skipping integration test.");
+        await using var conn = new NpgsqlConnection(ConnectionString);
+        await conn.OpenAsync();
+
+        var tenantId = Guid.NewGuid();
+        var invoiceA = Guid.NewGuid();
+        var invoiceB = Guid.NewGuid(); // distinct invoices so the invoice row lock does not serialize the two calls
+        await conn.ExecuteAsync("INSERT INTO tenants (id, name, slug, created_at, updated_at) VALUES (@t, 'Acme', @s, now(), now())",
+            new { t = tenantId, s = $"race-{tenantId:N}" });
+        await new ChartOfAccountsSeeder(Dapper()).SeedAsync(tenantId);
+        foreach (var (id, no) in new[] { (invoiceA, "INV-2026-0101"), (invoiceB, "INV-2026-0102") })
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO invoices (id, tenant_id, invoice_number, amount, subtotal, tax_rate, tax_amount, discount_amount, fx_rate,
+                                      status, issued_date, outstanding_balance, currency, is_deleted, created_at, updated_at)
+                VALUES (@i, @t, @n, 1000, 1000, 0, 0, 0, 1, 'sent', now(), 1000, 'PHP', false, now(), now())
+                """, new { i = id, t = tenantId, n = no });
+
+        try
+        {
+            async Task<RecordPaymentResult> Record(Guid invoiceId)
+            {
+                await using var c = new NpgsqlConnection(ConnectionString);
+                await c.OpenAsync();
+                await using var tx = await c.BeginTransactionAsync();
+                var recorder = new PaymentRecorder(new AutoJournalService(new LedgerService(Dapper())));
+                var result = await recorder.RecordAsync(tx, new RecordPaymentCommand(
+                    invoiceId, 1000m, "online", "card", DateTimeOffset.UtcNow, Provider: "race", ProviderPaymentId: "pay_race_1"));
+                await tx.CommitAsync();
+                return result;
+            }
+
+            var results = await Task.WhenAll(Record(invoiceA), Record(invoiceB));
+
+            Assert.Equal(1, results.Count(r => r.Outcome == RecordPaymentOutcome.Recorded));
+            Assert.Equal(1, results.Count(r => r.Outcome == RecordPaymentOutcome.Duplicate));
+            Assert.Equal(1, await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM payments WHERE provider = 'race' AND provider_payment_id = 'pay_race_1'"));
+        }
+        finally
+        {
+            await conn.ExecuteAsync(
+                """
+                DELETE FROM journal_entry_lines WHERE tenant_id = @t;
+                DELETE FROM journal_entries     WHERE tenant_id = @t;
+                DELETE FROM payments            WHERE tenant_id = @t;
+                DELETE FROM invoice_status_history WHERE invoice_id IN (@a, @b);
+                DELETE FROM invoices            WHERE tenant_id = @t;
+                DELETE FROM chart_of_accounts   WHERE tenant_id = @t;
+                DELETE FROM tenants             WHERE id        = @t;
+                """, new { t = tenantId, a = invoiceA, b = invoiceB });
+        }
+    }
+
     [Fact]
     public async Task Confirm_StillPending_RecordsNothing_NoDatabaseNeeded()
     {

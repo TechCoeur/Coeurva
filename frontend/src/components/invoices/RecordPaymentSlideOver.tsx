@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../services/apiClient'
+import { idempotencyHeaders, useIdempotencyKey } from '../../hooks/useIdempotencyKey'
 
 interface Props {
   invoiceId: string
@@ -53,17 +54,21 @@ export function RecordPaymentSlideOver({ invoiceId, invoiceNumber, currency, out
     },
   })
   const method = watch('method')
+  const idempotency = useIdempotencyKey()
 
   const mutation = useMutation({
-    mutationFn: (v: FormValues) =>
-      apiClient.post(`/invoices/${invoiceId}/payments`, {
+    mutationFn: (v: FormValues) => {
+      const payload = {
         amount: v.amount,
         method: v.method,
         paymentDate: new Date(v.paymentDate).toISOString(),
         referenceNumber: v.referenceNumber?.trim() || null,
         notes: v.notes?.trim() || null,
-      }),
+      }
+      return apiClient.post(`/invoices/${invoiceId}/payments`, payload, idempotencyHeaders(idempotency.keyFor(payload)))
+    },
     onSuccess: async () => {
+      idempotency.reset()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] }),
         queryClient.invalidateQueries({ queryKey: ['invoice-payments', invoiceId] }),
